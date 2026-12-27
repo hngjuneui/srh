@@ -245,8 +245,9 @@ function clockSchoolEntry(minutes){
 function clockSchoolPeriod(minutes){return clockSchoolEntry(minutes)[1]}
 function clockSchoolDetail(minutes){
   const [at,label,kind,detail]=clockSchoolEntry(minutes);
-  if(at>=1200)return detail||clockPeriod(minutes);
-  return kind==='break'?detail+' · '+clockPeriod(minutes):clockPeriod(minutes);
+  // Keep the natural time-of-day as the primary label and the school activity underneath.
+  if(label===clockPeriod(minutes)&&detail)return detail;
+  return detail?label+' · '+detail:label;
 }
 function timetableRange(i){
   const at=CLOCK_SCHOOL_DAY[i][0],next=CLOCK_SCHOOL_DAY[i+1]?.[0];
@@ -350,7 +351,7 @@ function paintClock(progress){
   put('life-clock',m==null?'--:--':clockText(m));
   put('life-pct',progress==null?'—':(progress*100).toFixed(1)+'%');
   $('clock-phase').hidden=m==null;
-  put('life-phase',m==null?'':clockSchoolPeriod(m));
+  put('life-phase',m==null?'':clockPeriod(m));
   put('life-school-phase',m==null?'':clockSchoolDetail(m));
   dial.style.setProperty('--pct',(progress??0)*100+'%');
   dial.style.setProperty('--deg',(progress??0)*360+'deg');
@@ -388,7 +389,7 @@ function setClockProgress(progress){
   dial.setAttribute('aria-disabled',String(!available));dial.tabIndex=available?0:-1;
   dial.closest('.hero').classList.toggle('clock-interactive',available);
   $('clock-replay-hint').hidden=!available;
-  if(available){const m=clockMinutes(progress);dial.setAttribute('aria-label','교직 생애 '+clockText(m)+', '+(progress*100).toFixed(1)+'% 경과, '+clockSchoolPeriod(m)+', '+clockSchoolDetail(m)+'. 눌러 다시 재생')}
+  if(available){const m=clockMinutes(progress);dial.setAttribute('aria-label','교직 생애 '+clockText(m)+', '+(progress*100).toFixed(1)+'% 경과, '+clockPeriod(m)+', '+clockSchoolDetail(m)+'. 눌러 다시 재생')}
   else dial.setAttribute('aria-label','교직 생애 진행률 미입력');
   paintClock(progress);
   if(clockActive)maybePlayClock();
