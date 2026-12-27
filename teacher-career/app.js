@@ -79,38 +79,79 @@ function clockMinutes(progress){return Math.min(1440,Math.floor(clamp(progress,0
 function clockText(minutes){return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')}
 function clockPeriod(minutes){
   if(minutes===0||minutes===1440)return '자정';
-  const periods=[[180,'한밤중'],[300,'새벽녘'],[360,'동틀녘'],[540,'이른 아침'],[660,'아침'],[720,'오전'],[840,'한낮'],[1020,'오후'],[1140,'해질녘'],[1260,'초저녁'],[1380,'밤'],[1440,'깊은 밤']];
+  const periods=[[180,'한밤중'],[300,'새벽녘'],[360,'동틀녘'],[540,'이른 아침'],[660,'아침'],[720,'오전'],[840,'한낮'],[1020,'오후'],[1140,'해질녘'],[1200,'저녁'],[1260,'밤'],[1320,'늦은 밤'],[1380,'깊은 밤'],[1440,'한밤중']];
   return periods.find(([until])=>minutes<until)?.[1]||'자정';
 }
-// A symbolic school timetable on the 24-hour career scale, not a school's actual bell schedule.
+// 08:40 first lesson; 50-minute lessons, 10-minute breaks, 60-minute lunch.
+// Entries are [start minute, activity, type, optional display detail].
 const CLOCK_SCHOOL_DAY=[
-  [0,'하루의 시작'],[180,'깊은 휴식'],[300,'출근 준비'],[420,'출근 시간'],
-  [500,'아침 조회'],[530,'1교시'],[580,'2교시'],[630,'3교시'],[680,'4교시'],
-  [730,'점심시간'],[790,'5교시'],[840,'6교시'],[890,'7교시'],[940,'종례시간'],
-  [970,'방과 후'],[1080,'퇴근 시간'],[1200,'저녁 휴식'],[1380,'하루 마무리'],
-  [1440,'교직의 마무리']
+  [0,'취침 중','rest'],[330,'출근 준비','prep'],[390,'출근 중','commute'],
+  [490,'아침 조회','school'],
+  [520,'1교시','lesson'],[570,'쉬는 시간','break','1교시 후'],
+  [580,'2교시','lesson'],[630,'쉬는 시간','break','2교시 후'],
+  [640,'3교시','lesson'],[690,'쉬는 시간','break','3교시 후'],
+  [700,'4교시','lesson'],[750,'점심시간','meal'],
+  [810,'5교시','lesson'],[860,'쉬는 시간','break','5교시 후'],
+  [870,'6교시','lesson'],[920,'쉬는 시간','break','6교시 후'],
+  [930,'7교시','lesson'],[980,'종례 시간','school'],
+  [990,'퇴근 중','commute'],[1050,'저녁 시간','meal'],[1140,'저녁 휴식','rest'],
+  [1200,'밤','evening','오늘을 정리하기'],[1260,'늦은 밤','evening','내일을 생각하기'],
+  [1320,'취침 준비','rest','오늘의 수고를 내려놓기'],[1380,'취침 시간','rest','새로운 아침을 준비하기'],
+  [1440,'교직의 마무리','finish','정년퇴직']
 ];
-function clockSchoolPeriod(minutes){
-  for(let i=CLOCK_SCHOOL_DAY.length-1;i>=0;i--)if(minutes>=CLOCK_SCHOOL_DAY[i][0])return CLOCK_SCHOOL_DAY[i][1];return CLOCK_SCHOOL_DAY[0][1];
+function clockSchoolEntry(minutes){
+  for(let i=CLOCK_SCHOOL_DAY.length-1;i>=0;i--)if(minutes>=CLOCK_SCHOOL_DAY[i][0])return CLOCK_SCHOOL_DAY[i];
+  return CLOCK_SCHOOL_DAY[0];
+}
+function clockSchoolPeriod(minutes){return clockSchoolEntry(minutes)[1]}
+function clockSchoolDetail(minutes){
+  const [at,label,kind,detail]=clockSchoolEntry(minutes);
+  if(at>=1200)return detail||clockPeriod(minutes);
+  return kind==='break'?detail+' · '+clockPeriod(minutes):clockPeriod(minutes);
+}
+function timetableRange(i){
+  const at=CLOCK_SCHOOL_DAY[i][0],next=CLOCK_SCHOOL_DAY[i+1]?.[0];
+  return next==null?clockText(at):clockText(at)+'–'+clockText(next);
+}
+function renderClockTimetable(progress,upcoming){
+  const minutes=progress==null?null:clockMinutes(progress);
+  const current=minutes==null?null:clockSchoolEntry(minutes);
+  const currentIndex=current==null?-1:CLOCK_SCHOOL_DAY.indexOf(current);
+  const upcomingAt=upcoming?.at??null;
+  put('timetable-now',current==null?'24시간 일과표':'현재 '+timetableRange(currentIndex)+' · '+current[1]);
+  const groups=[
+    ['새벽·오전',0,750],
+    ['점심·오후',750,1050],
+    ['저녁·밤',1050,1441]
+  ];
+  $('clock-timetable-rows').innerHTML=groups.map(([title,from,to])=>{
+    const rows=CLOCK_SCHOOL_DAY.map((entry,i)=>({entry,i})).filter(({entry})=>entry[0]>=from&&entry[0]<to);
+    return '<section class="timetable-group"><h3>'+title+'</h3><ul>'+rows.map(({entry,i})=>{
+      const [at,label,kind,detail]=entry,isCurrent=at===current?.[0],isNext=at===upcomingAt;
+      const description=kind==='break'?detail:at>=1200?detail:'';
+      return '<li class="timetable-row'+(isCurrent?' current':'')+(isNext?' next':'')+'"'+(isCurrent?' aria-current="true"':'')+'><time>'+timetableRange(i)+'</time><span class="timetable-activity"><b>'+esc(label)+'</b>'+(description?'<small>'+esc(description)+'</small>':'')+'</span>'+(isCurrent?'<span class="timetable-state">현재</span>':isNext?'<span class="timetable-state">다음</span>':'')+'</li>';
+    }).join('')+'</ul></section>';
+  }).join('');
 }
 function clockUpcoming(progress,hire,retirement,now){
   if(progress==null||hire==null||retirement==null||retirement<=hire)return null;
   if(now>=retirement||progress>=1)return {done:true};
   // Before the first class, the next memorable school milestone is morning homeroom.
   const currentMinutes=clockMinutes(progress);
-  const next=CLOCK_SCHOOL_DAY.find(([at])=>at>=500&&at>currentMinutes);
+  const next=CLOCK_SCHOOL_DAY.find(([at,,kind])=>at>=490&&at>currentMinutes&&kind!=='break');
   if(!next)return {done:true};
   const [at,label]=next;
   const on=Math.min(retirement,Math.ceil((hire+(retirement-hire)*(at/1440))/DAY)*DAY);
   const m=floorMonths(now,on),y=Math.floor(m/12),mo=m%12;
   const remainDays=Math.max(0,Math.round((on-addMonths(now,m))/DAY));
   const parts=[y?y+'년':'',mo?mo+'개월':'',!y&&!mo?Math.max(1,remainDays)+'일':''].filter(Boolean);
-  const name=at===1440?'정년퇴직':at===500?'아침 조회 시간':label;
+  const name=at===1440?'정년퇴직':at===490?'아침 조회 시간':at===990?'퇴근 시간':label;
   return {at,name,on,remaining:parts.join(' ')};
 }
 function renderClockUpcoming(progress,d,retirement){
   const upcoming=clockUpcoming(progress,d.hire,retirement,d.now),box=$('clock-next');
   box.hidden=upcoming==null;
+  renderClockTimetable(progress,upcoming);
   if(!upcoming)return;
   put('clock-next-message',upcoming.done?'교직의 하루를 마쳤습니다.':upcoming.name+'까지 '+upcoming.remaining+' 남았습니다.');
   put('clock-next-date',upcoming.done?'정년 도달':clockText(upcoming.at)+' · '+pretty(upcoming.on)+' 도달 예상');
@@ -120,8 +161,8 @@ function paintClock(progress){
   put('life-clock',m==null?'--:--':clockText(m));
   put('life-pct',progress==null?'—':(progress*100).toFixed(1)+'%');
   $('clock-phase').hidden=m==null;
-  put('life-phase',m==null?'':clockPeriod(m));
-  put('life-school-phase',m==null?'':'교직의 하루 · '+clockSchoolPeriod(m));
+  put('life-phase',m==null?'':clockSchoolPeriod(m));
+  put('life-school-phase',m==null?'':clockSchoolDetail(m));
   dial.style.setProperty('--pct',(progress??0)*100+'%');
   dial.style.setProperty('--deg',(progress??0)*360+'deg');
   dial.querySelector('.dial-marker').hidden=progress==null;
@@ -158,7 +199,7 @@ function setClockProgress(progress){
   dial.setAttribute('aria-disabled',String(!available));dial.tabIndex=available?0:-1;
   dial.closest('.hero').classList.toggle('clock-interactive',available);
   $('clock-replay-hint').hidden=!available;
-  if(available){const m=clockMinutes(progress);dial.setAttribute('aria-label','교직 생애 '+clockText(m)+', '+(progress*100).toFixed(1)+'% 경과, '+clockPeriod(m)+', '+clockSchoolPeriod(m)+'. 눌러 다시 재생')}
+  if(available){const m=clockMinutes(progress);dial.setAttribute('aria-label','교직 생애 '+clockText(m)+', '+(progress*100).toFixed(1)+'% 경과, '+clockSchoolPeriod(m)+', '+clockSchoolDetail(m)+'. 눌러 다시 재생')}
   else dial.setAttribute('aria-label','교직 생애 진행률 미입력');
   paintClock(progress);
   if(clockActive)maybePlayClock();

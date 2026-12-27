@@ -170,3 +170,32 @@ footer{align-items:center;flex-wrap:wrap}footer .text-button{font-size:11px}
 .clock-next small{font-size:11px;color:#abc8c7;font-variant-numeric:tabular-nums}
 .clock-next.is-sweeping{visibility:hidden}
 @media(max-width:730px){.clock-next{justify-items:center;text-align:center;margin:15px auto 0;padding:10px 12px;border-left:none;border-top:2px solid #9fdacb;border-radius:9px;width:100%;min-height:80px}.clock-next strong{font-size:15px}}
+
+/* V3.3 — expandable full school-day schedule; every class and break is explicit. */
+.clock-timetable{margin:14px 0;padding:0;overflow:hidden}
+.clock-timetable summary{display:flex;align-items:center;gap:12px;padding:13px 17px;cursor:pointer;list-style:none;min-height:48px}
+.clock-timetable summary::-webkit-details-marker{display:none}
+.timetable-title{font-size:14px;font-weight:750;white-space:nowrap}
+.timetable-now{font-size:12px;color:#486a71;margin-left:auto;line-height:1.35;text-align:right}
+.timetable-chevron{color:#167d7a;font-size:19px;font-weight:800;line-height:1;transform-origin:center;transition:transform .2s}
+.clock-timetable[open] .timetable-chevron{transform:rotate(180deg)}
+.clock-timetable summary:focus-visible{outline:2px solid #167d7a;outline-offset:-3px;border-radius:12px}
+.timetable-body{padding:0 16px 16px}
+.timetable-body .hint{margin:0 0 12px;font-size:12px}
+.timetable-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.timetable-group{min-width:0}
+.timetable-group h3{font-size:13px;margin:0 0 7px;color:#31565c}
+.timetable-group ul{list-style:none;padding:0;margin:0;display:grid;gap:3px}
+.timetable-row{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 6px;border:1px solid #e3eceb;border-radius:7px;min-height:38px;background:#fafdfc}
+.timetable-row time{font-size:11px;color:#56757c;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:650;letter-spacing:-.03em}
+.timetable-activity{display:grid;gap:2px;min-width:0}
+.timetable-activity b{font-size:12px;color:#29494d;line-height:1.33;overflow-wrap:anywhere}
+.timetable-activity small{font-size:10px;color:#647d80;line-height:1.35;overflow-wrap:anywhere}
+.timetable-row.current{background:#167d7a;border-color:#167d7a}
+.timetable-row.current time,.timetable-row.current b,.timetable-row.current small{color:#fff}
+.timetable-row.next{background:#e8f5f1;border-color:#a0ccbf}
+.timetable-state{font-size:10px;font-weight:800;color:#167d7a;background:#d7ede6;border-radius:10px;padding:3px 5px;white-space:nowrap}
+.timetable-row.current .timetable-state{background:#c4ebdf;color:#145c52}
+@media(max-width:1050px){.timetable-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:730px){.clock-timetable summary{padding:12px 13px;gap:7px}.timetable-title{font-size:13px}.timetable-now{font-size:11px}.timetable-body{padding:0 12px 12px}.timetable-grid{grid-template-columns:1fr;gap:15px}.timetable-row{padding:8px 10px;grid-template-columns:95px 1fr auto}.timetable-row time{font-size:12px}.timetable-activity b{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.timetable-chevron{transition:none}}
