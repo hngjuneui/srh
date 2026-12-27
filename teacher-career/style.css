@@ -147,3 +147,18 @@ footer{align-items:center;flex-wrap:wrap}footer .text-button{font-size:11px}
 .date-field>.date-hint{font-size:11px;font-weight:400;color:var(--muted);line-height:1.45}
 .date-field>label{display:block}
 .result-side>.date-field>label{font-size:12px;color:#d7e8e5}
+
+/* V3.1 — life clock: synchronized sweep and the school-day metaphor. */
+.clock-reading{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:7px 0 9px}
+.clock-reading .clock{margin:0;white-space:nowrap}
+.clock-phase{display:grid;gap:4px;border-left:1px solid #6c9d9d;padding:5px 0 5px 15px;min-width:0;align-content:center}
+.clock-phase strong{color:#effbf7;font-size:21px;font-weight:760;line-height:1.2;letter-spacing:-.025em}
+.clock-phase small{color:#aed4ce;font-size:12px;line-height:1.35;font-weight:600}
+.hero.clock-interactive{cursor:pointer}
+.hero.clock-interactive .dial{touch-action:manipulation}
+.hero.clock-interactive .dial:focus-visible{outline:3px solid #a4e4d0;outline-offset:7px}
+#clock-replay-hint{color:#d5f2e9;white-space:nowrap}
+@media (hover:hover){.hero.clock-interactive:hover #clock-replay-hint{text-decoration:underline;text-underline-offset:3px}}
+@media(max-width:730px){.clock-reading{justify-content:center;gap:12px}.clock-phase{text-align:left;padding-left:12px}.clock-phase strong{font-size:18px}.clock-phase small{font-size:11px}}
+@media(max-width:360px){.clock-reading{gap:9px}.clock-phase{padding-left:9px}.clock-phase strong{font-size:16px}.clock-phase small{font-size:10px}}
+@media print{#clock-replay-hint{display:none!important}}

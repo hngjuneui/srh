@@ -71,11 +71,95 @@ function pensionMonths(d,t){if(!validHire(d)||t==null||t<d.hire)return null;cons
 function mtWindow(d,r){if(!validHire(d)||r==null)return null;let asOf=date(st.pensionAsOf),anchor=has(st.pensionYears)&&asOf!=null&&asOf>=d.hire&&asOf<=d.now?asOf:d.hire;let start=Math.max(anchor,d.hire);let first=nextTermEnd(start);const last=addMonths(r+DAY,-12)-DAY;for(let i=0;i<150&&first<=last;i++){const p=pensionMonths(d,first);if(p!=null&&p>=240-1e-8)return {first,last};first=nextTermEnd(first+DAY)}return null}
 function mtEstimate(d,r,t){const pm=pensionMonths(d,t);if(pm==null||r==null||t==null)return {pm,remaining:null,eligible:false,pay:null,base:null};const remaining=floorMonths(t+DAY,r+DAY);let base=opt(st.mtSalary,20000000);if(base===null){let step=opt(st.mtStep,40)??opt(st.step,40);base=step&&step>=1?PAY[Math.round(step)]:null}const eligible=pm>=240-1e-8&&remaining>=12&&t<r;return {pm,remaining,eligible,base,pay:eligible&&base!=null?Math.round(base*.34*(Math.min(60,remaining)+Math.max(0,Math.min(120,remaining)-60)/2)):null}}
 const put=(id,v)=>{$(id).textContent=v};
+
+// The animated display uses only the true career progress, never changing stored data.
+const clockMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+let clockTarget=null,clockFrame=0,clockActive=false,clockPlayed=false,clockInitialized=false;
+function clockMinutes(progress){return Math.min(1440,Math.floor(clamp(progress,0,1)*1440))}
+function clockText(minutes){return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')}
+function clockPeriod(minutes){
+  if(minutes===0||minutes===1440)return '자정';
+  const periods=[[180,'한밤중'],[300,'새벽녘'],[360,'동틀녘'],[540,'이른 아침'],[660,'아침'],[720,'오전'],[840,'한낮'],[1020,'오후'],[1140,'해질녘'],[1260,'초저녁'],[1380,'밤'],[1440,'깊은 밤']];
+  return periods.find(([until])=>minutes<until)?.[1]||'자정';
+}
+function clockSchoolPeriod(minutes){
+  if(minutes===1440)return '교직의 마무리';
+  const periods=[[180,'하루의 시작'],[300,'깊은 휴식'],[420,'출근 준비'],[500,'출근 시간'],[530,'아침 조회'],[580,'1교시'],[630,'2교시'],[680,'3교시'],[730,'4교시'],[790,'점심시간'],[840,'5교시'],[890,'6교시'],[940,'7교시'],[970,'종례시간'],[1080,'방과 후'],[1200,'퇴근 시간'],[1380,'저녁 휴식'],[1440,'하루 마무리']];
+  return periods.find(([until])=>minutes<until)?.[1]||'교직의 마무리';
+}
+function paintClock(progress){
+  const dial=$('dial'),m=progress==null?null:clockMinutes(progress);
+  put('life-clock',m==null?'--:--':clockText(m));
+  put('life-pct',progress==null?'—':(progress*100).toFixed(1)+'%');
+  $('clock-phase').hidden=m==null;
+  put('life-phase',m==null?'':clockPeriod(m));
+  put('life-school-phase',m==null?'':'교직의 하루 · '+clockSchoolPeriod(m));
+  dial.style.setProperty('--pct',(progress??0)*100+'%');
+  dial.style.setProperty('--deg',(progress??0)*360+'deg');
+  dial.querySelector('.dial-marker').hidden=progress==null;
+}
+function cancelClockSweep(){if(clockFrame)cancelAnimationFrame(clockFrame);clockFrame=0}
+function clockHeroVisible(){
+  const hero=$('dial').closest('.hero'),r=hero.getBoundingClientRect(),h=window.innerHeight||document.documentElement.clientHeight;
+  return r.height>0&&r.width>0&&Math.max(0,Math.min(r.bottom,h)-Math.max(r.top,0))>=Math.min(r.height,h)*.25;
+}
+function replayClock(){
+  if(!clockActive||clockTarget==null)return;
+  cancelClockSweep();clockPlayed=true;
+  const target=clockTarget;
+  if(clockMotion.matches||target===0||document.hidden){paintClock(target);return}
+  paintClock(0);
+  const duration=1550+Math.min(1,target)*650;
+  let started=null;
+  function step(timestamp){
+    if(started==null)started=timestamp;
+    const f=Math.min(1,Math.max(0,(timestamp-started)/duration));
+    // Ease out smoothly so the marker comes to rest at the exact current location.
+    const eased=1-Math.pow(1-f,3);
+    paintClock(f===1?target:target*eased);
+    if(f<1)clockFrame=requestAnimationFrame(step);else clockFrame=0;
+  }
+  clockFrame=requestAnimationFrame(step);
+}
+function maybePlayClock(){if(clockActive&&!clockPlayed&&clockTarget!=null&&!document.hidden&&clockHeroVisible())replayClock()}
+function setClockProgress(progress){
+  if(clockInitialized&&progress===clockTarget)return;
+  clockInitialized=true;cancelClockSweep();clockTarget=progress;clockPlayed=false;
+  const dial=$('dial'),available=progress!=null;
+  dial.setAttribute('aria-disabled',String(!available));dial.tabIndex=available?0:-1;
+  dial.closest('.hero').classList.toggle('clock-interactive',available);
+  $('clock-replay-hint').hidden=!available;
+  if(available){const m=clockMinutes(progress);dial.setAttribute('aria-label','교직 생애 '+clockText(m)+', '+(progress*100).toFixed(1)+'% 경과, '+clockPeriod(m)+', '+clockSchoolPeriod(m)+'. 눌러 다시 재생')}
+  else dial.setAttribute('aria-label','교직 생애 진행률 미입력');
+  paintClock(progress);
+  if(clockActive)maybePlayClock();
+}
+function syncClockPage(name){
+  const next=name==='overview';
+  if(next===clockActive)return;
+  clockActive=next;cancelClockSweep();
+  if(!next){paintClock(clockTarget);return}
+  clockPlayed=false;
+  // Begin on the first visible frame, rather than showing an already-filled ring.
+  if(clockTarget!=null&&!clockMotion.matches&&clockHeroVisible()){paintClock(0);maybePlayClock()}
+  else{paintClock(clockTarget);maybePlayClock()}
+}
+function initClockMotion(){
+  const dial=$('dial'),hero=dial.closest('.hero');
+  hero.addEventListener('click',()=>replayClock());
+  dial.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&clockTarget!=null){e.preventDefault();replayClock()}});
+  if('IntersectionObserver' in window){const observer=new IntersectionObserver(()=>maybePlayClock(),{threshold:[0,.25,.5]});observer.observe(hero)}
+  else window.addEventListener('scroll',maybePlayClock,{passive:true});
+  const settle=()=>{if(clockMotion.matches){cancelClockSweep();paintClock(clockTarget);clockPlayed=true}};
+  if(clockMotion.addEventListener)clockMotion.addEventListener('change',settle);else clockMotion.addListener?.(settle);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelClockSweep();paintClock(clockTarget)}else maybePlayClock()});
+}
+
 function bar(label,value,max){return '<div class="bar-row"><span class="bar-lbl">'+esc(label)+'</span><span class="track" role="meter" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="'+max+'" aria-valuenow="'+(value??0)+'"><i style="width:'+clamp((value??0)/max*100,0,100)+'%"></i></span><em>'+show(value)+' / '+show(max)+'</em></div>'}
 function checkHTML(items){return items.map(([title,ok,detail])=>'<div class="check '+(ok===true?'ok':ok===false?'no':'')+'"><span class="state">'+(ok===true?'✓':ok===false?'!':'?')+'</span><div><b>'+esc(title)+'</b><small>'+esc(detail)+'</small></div></div>').join('')}
 function milestones(items){const now=today();return items.map(([icon,title,detail,t])=>'<div class="mile"><div class="m-dot">'+icon+'</div><div><b>'+esc(title)+'</b><span>'+esc(detail)+'</span></div><time>'+esc(pretty(t))+(t==null?'':'<small class="mile-dday">'+(t===now?'D-day':t>now?'D-'+Math.ceil((t-now)/DAY).toLocaleString('ko-KR'):'D+'+Math.ceil((now-t)/DAY).toLocaleString('ko-KR'))+'</small>')+'</time></div>').join('')}
 function render(){const d=readDates(),r=retire(d.birth),valid=validHire(d),p=promotion(d),j=specialist(d),w=mtWindow(d,r),t=date(st.mtAt),mt=mtEstimate(d,r,t);let progress=valid&&r!=null&&r>d.hire?clamp((d.now-d.hire)/(r-d.hire),0,1):null;
-let tmin=progress==null?null:Math.min(1440,Math.floor(progress*1440));put('life-clock',tmin==null?'--:--':String(Math.floor(tmin/60)).padStart(2,'0')+':'+String(tmin%60).padStart(2,'0'));put('life-pct',progress==null?'—':(progress*100).toFixed(1)+'%');$('dial').style.setProperty('--pct',(progress??0)*100+'%');$('dial').style.setProperty('--deg',(progress??0)*360+'deg');$('dial').querySelector('.dial-marker').hidden=progress==null;$('dial').setAttribute('aria-label',progress==null?'교직 생애 진행률 미입력':'임용일부터 정년까지 '+(progress*100).toFixed(1)+'% 경과, 시계 방향');$('overview-start').hidden=valid&&d.birth!=null;put('dash-today',pretty(d.now)+' 기준');put('life-detail',progress==null?'생년월일과 유효한 임용일을 입력해 주세요.':ym(months(d.hire,d.now))+' 경과 · 정년까지 '+ym(months(d.now,r)));
+setClockProgress(progress);$('overview-start').hidden=valid&&d.birth!=null;put('dash-today',pretty(d.now)+' 기준');put('life-detail',progress==null?'생년월일과 유효한 임용일을 입력해 주세요.':ym(months(d.hire,d.now))+' 경과 · 정년까지 '+ym(months(d.now,r)));
 put('k-career',valid?ym(months(d.hire,d.now)):'—');put('k-hire',valid?pretty(d.hire):'임용일 미입력/확인 필요');put('k-left',r==null?'—':ym(months(d.now,r)));put('k-retire',r==null?'생년월일 미입력':pretty(r));put('k-promo',valid?show(p.total)+(p.complete?'점':'점*'):'—');put('k-jang',valid?show(j.total)+' / 11':'—');put('k-jang-extra',j.eligible?'기본 요건 확인 완료':j.passed+' / '+j.check.length+' 요건 확인');
 $('milestones').innerHTML=milestones([['↗','최초 임용','정규 교원 임용일',valid?d.hire:null],['✓','1급 정교사 자격 취득','입력한 자격 취득일',date(st.certDate)],['◇','교육경력 13년','단순 예상 · 인정경력 및 휴직에 따라 달라짐',valid?addMonths(d.hire,156):null],['◷','명예퇴직 가능 학기말','재직기간 20년 및 정년 1년 전 조건',w?.first??null],['■','정년퇴직','만 62세 도달 학기말',r]]);
 $('dash-promo').innerHTML=bar('경력',p.care.p,70)+bar('근평',p.rating.p,100)+bar('연수·연구',p.t.p===null?null:p.t.p+p.r.p,30);$('dash-jang').innerHTML=bar('가감점',j.total,11)+bar('확인 요건',j.passed,j.check.length);put('promo-total',valid?show(p.total)+'점':'—');put('promo-sub',p.complete?'모든 계산 항목 입력 완료 · 참고 평정값':'부분 합계 · 미입력 항목 포함하지 않음');
@@ -122,7 +206,7 @@ function renderRatings(){const d=readDates(),y=schoolYear(d.promoAt??d.now);$('r
 function renderAll(){inputs();renderPrior();renderLeaves();renderAwards();renderRoles();renderRatings();decorateDates();render()}
 const headings={overview:'나의 교직 생애',profile:'경력 기록',promotion:'교감 승진 평정',specialist:'교육전문직원',retirement:'명예퇴직과 정년',sources:'기준 및 출처'};
 function updateHeader(){const btn=$('header-cta'),profile=location.hash==='#profile';btn.textContent=profile?'결과 보기 →':validHire(readDates())?'경력 수정':'경력 입력';btn.dataset.go=profile?'overview':'profile'}
-function navigate(name,replace=false,step){if(!headings[name])name='overview';all('[data-page]').forEach(p=>p.hidden=p.dataset.page!==name);all('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===name);if(b.dataset.tab===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});put('heading',headings[name]);if(location.hash!=='#'+name){if(replace)history.replaceState(null,'','#'+name);else history.pushState(null,'','#'+name)}if(name==='profile')showStep(step||profileStep,false);updateHeader();window.scrollTo({top:0,behavior:'instant'})}
+function navigate(name,replace=false,step){if(!headings[name])name='overview';all('[data-page]').forEach(p=>p.hidden=p.dataset.page!==name);all('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===name);if(b.dataset.tab===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});put('heading',headings[name]);if(location.hash!=='#'+name){if(replace)history.replaceState(null,'','#'+name);else history.pushState(null,'','#'+name)}if(name==='profile')showStep(step||profileStep,false);updateHeader();window.scrollTo({top:0,behavior:'instant'});syncClockPage(name)}
 function toast(msg){put('toast',msg);$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3300)}
 function showStep(n,scroll=true){profileStep=clamp(+n||1,1,3);all('[data-profile-step]').forEach(x=>x.hidden=+x.dataset.profileStep!==profileStep);all('[data-step-nav]').forEach(x=>{let k=+x.dataset.stepNav;x.classList.toggle('active',k===profileStep);x.classList.toggle('past',k<profileStep);if(k===profileStep)x.setAttribute('aria-current','step');else x.removeAttribute('aria-current')});put('flow-title',profileStep+' / 3 · '+['기본 정보','경력·휴직','학기별 업무'][profileStep-1]);put('flow-help',['필수 정보를 입력한 다음 진행하세요.','경력·휴직이 없으면 비워 두고 진행하세요.','선택 항목은 언제든지 추가할 수 있습니다.'][profileStep-1]);put('profile-next',['경력·휴직 입력 →','학기별 업무 입력 →','입력 완료 · 결과 보기 →'][profileStep-1]);$('profile-prev').hidden=profileStep===1;$('flow-error').hidden=true;if(profileStep===3){if(!st.roles.length&&validHire(readDates())){generateRoles();save()}renderRoles();render()}if(scroll)window.scrollTo({top:0,behavior:'instant'})}
 function issue(step,msg,el){if(profileStep!==step)showStep(step);put('flow-error',msg);$('flow-error').hidden=false;toast(msg);if(el){for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;el.focus();el.scrollIntoView({block:'center',behavior:'smooth'})}return false}
@@ -183,5 +267,5 @@ $('doc-clear').onclick=()=>{docCandidates=[];renderDoc();$('doc-paste').value=''
 document.addEventListener('change',e=>{const el=e.target;if(el.dataset.docSelect!==undefined){docCandidates[+el.dataset.docSelect].checked=el.checked;return}if(el.dataset.docI===undefined)return;const c=docCandidates[+el.dataset.docI],k=el.dataset.docField;let v=el.classList.contains('date-text')?parseDateInput(el):el.value;if(v===null)return;c[k]=v;if(k==='kind'){if(c.kind==='prior'&&!PRIOR_TYPES[c.type])c.type='military';if(c.kind==='leave'&&!LEAVE_TYPES[c.type])c.type='other';renderDoc()}});
 $('doc-apply').onclick=()=>{let invalid=all('[data-doc-i]').find(el=>docCandidates[+el.dataset.docI]?.checked&&(!el.validity.valid||el.classList.contains('date-text')&&el.value&&parseDateInput(el,true)===null));if(invalid){invalid.focus();put('doc-status','선택한 항목의 입력 형식을 확인해 주세요.');return}let selected=docCandidates.filter(c=>c.checked),count=0,errors=[];if(!selected.length){put('doc-status','적용할 항목을 선택하세요.');return}let nextHire=selected.find(c=>c.kind==='field'&&c.key==='hire')?.value||st.hire;for(let c of selected.filter(c=>c.kind==='field')){if(c.key==='step'?!(+c.value>=1&&+c.value<=40):date(c.value)==null){errors.push(c.label);continue}st[c.key]=c.value;if(c.key==='certDate')st.cert='yes';count++}generateRoles();for(let c of selected.filter(c=>c.kind!=='field')){if(c.kind==='role'){if(+c.year<1960||+c.year>2200||![1,2].includes(+c.sem)||!['bo','dam','plan'].includes(c.type)||!has(c.value)||+c.value<0||+c.value>6||date(nextHire)==null){errors.push('학기 업무');continue}let r=st.roles.find(r=>+r.year===+c.year&&+r.sem===+c.sem);if(!r){errors.push(c.year+'학년도 '+c.sem+'학기 (재직 범위 확인)');continue}r[c.type]=clamp(+c.value,0,roleMonthDefaults(r));fixOverlaps(r);count++;continue}let a=date(c.start),b=date(c.end),hire=date(nextHire);if(a==null||hire==null||c.kind==='prior'&&(b==null||b<a||b>=hire||!PRIOR_TYPES[c.type])||c.kind==='leave'&&(a<hire||c.ongoing!=='yes'&&(b==null||b<a)||!LEAVE_TYPES[c.type])){errors.push(docLabel(c)+' 기간');continue}let arr=c.kind==='prior'?st.prior:st.leaves;if(arr.some(r=>r.type===c.type&&r.start===c.start&&r.end===c.end))continue;let row={type:c.type,start:c.start,end:c.end||''};if(c.kind==='leave'){row.rate=LEAVE_TYPES[c.type][1];row.ongoing=c.ongoing||'no'}arr.push(row);count++}save();renderAll();docCandidates=[];renderDoc();$('doc-paste').value='';put('doc-status',count+'건을 적용했습니다.'+(errors.length?' '+errors.length+'건은 날짜·재직 범위 오류로 미적용: '+errors.join(', ')+'. 직접 등록해 주세요.':' 자동 계산 결과를 아래에서 확인해 주세요.'))};
 
-if(st.hire&&!st.roles.length)generateRoles();window.addEventListener('popstate',()=>navigate(location.hash.slice(1),true));window.addEventListener('hashchange',()=>navigate(location.hash.slice(1),true));renderAll();navigate(location.hash.slice(1),true);
+if(st.hire&&!st.roles.length)generateRoles();window.addEventListener('popstate',()=>navigate(location.hash.slice(1),true));window.addEventListener('hashchange',()=>navigate(location.hash.slice(1),true));initClockMotion();renderAll();navigate(location.hash.slice(1),true);
 })();
