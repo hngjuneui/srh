@@ -156,8 +156,55 @@ function renderClockUpcoming(progress,d,retirement){
   put('clock-next-message',upcoming.done?'교직의 하루를 마쳤습니다.':upcoming.name+'까지 '+upcoming.remaining+' 남았습니다.');
   put('clock-next-date',upcoming.done?'정년 도달':clockText(upcoming.at)+' · '+pretty(upcoming.on)+' 도달 예상');
 }
+// Atmospheric colors follow the symbolic career clock, not the device's local time.
+const CLOCK_SKY_PALETTE=[
+  [0,   '#101b38','#263f62','#536a87'],
+  [240, '#172645','#40567c','#867b8d'],
+  [330, '#334f7d','#8a7797','#f3ad87'],
+  [390, '#346696','#689fc6','#f0c39c'],
+  [540, '#29699e','#548db9','#a0cbdc'],
+  [720, '#2c77b2','#66a9d0','#b1d6e2'],
+  [900, '#316b94','#7c9dbc','#e2b9a8'],
+  [1050,'#3d537e','#a47592','#edaa77'],
+  [1140,'#283959','#756483','#bf8981'],
+  [1260,'#142746','#3a5074','#5e7390'],
+  [1440,'#101b38','#263f62','#536a87']
+];
+function skyMix(a,b,t){
+  const x=parseInt(a.slice(1),16),y=parseInt(b.slice(1),16);
+  return 'rgb('+[16,8,0].map(shift=>Math.round(((x>>shift)&255)*(1-t)+((y>>shift)&255)*t)).join(',')+')';
+}
+function skySmooth(x){const t=clamp(x,0,1);return t*t*(3-2*t)}
+function clockSkyAt(minute){
+  const m=clamp(minute,0,1440);
+  let index=1;
+  while(index<CLOCK_SKY_PALETTE.length-1&&CLOCK_SKY_PALETTE[index][0]<m)index++;
+  const a=CLOCK_SKY_PALETTE[index-1],b=CLOCK_SKY_PALETTE[index],t=(m-a[0])/(b[0]-a[0]);
+  const sun=skySmooth((m-310)/60)*(1-skySmooth((m-1105)/60));
+  const moon=1-sun;
+  const solarHeight=Math.max(0,Math.sin(Math.PI*clamp((m-330)/(1140-330),0,1)));
+  return {
+    top:skyMix(a[1],b[1],t),mid:skyMix(a[2],b[2],t),bottom:skyMix(a[3],b[3],t),
+    sun,moon,stars:Math.pow(moon,1.5)*.8,clouds:.28+sun*.34,
+    sunY:8+20*(1-solarHeight)
+  };
+}
+let lastSkyMinute=undefined;
+function paintClockSky(minute){
+  if(lastSkyMinute===minute)return;
+  lastSkyMinute=minute;
+  const el=$('hero-sky');
+  if(!el)return;
+  const c=minute==null?{top:'#17344e',mid:'#31566d',bottom:'#50788b',sun:0,moon:0,stars:0,clouds:.3,sunY:12}:clockSkyAt(minute);
+  for(const [key,value] of Object.entries({
+    '--sky-top':c.top,'--sky-mid':c.mid,'--sky-bottom':c.bottom,
+    '--sky-sun':c.sun.toFixed(3),'--sky-moon':c.moon.toFixed(3),
+    '--sky-stars':c.stars.toFixed(3),'--sky-clouds':c.clouds.toFixed(3),'--sky-sun-y':c.sunY.toFixed(2)+'%'
+  }))el.style.setProperty(key,value);
+}
 function paintClock(progress){
   const dial=$('dial'),m=progress==null?null:clockMinutes(progress);
+  paintClockSky(m);
   put('life-clock',m==null?'--:--':clockText(m));
   put('life-pct',progress==null?'—':(progress*100).toFixed(1)+'%');
   $('clock-phase').hidden=m==null;

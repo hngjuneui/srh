@@ -199,3 +199,52 @@ footer{align-items:center;flex-wrap:wrap}footer .text-button{font-size:11px}
 @media(max-width:1050px){.timetable-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:730px){.clock-timetable summary{padding:12px 13px;gap:7px}.timetable-title{font-size:13px}.timetable-now{font-size:11px}.timetable-body{padding:0 12px 12px}.timetable-grid{grid-template-columns:1fr;gap:15px}.timetable-row{padding:8px 10px;grid-template-columns:95px 1fr auto}.timetable-row time{font-size:12px}.timetable-activity b{font-size:13px}}
 @media(prefers-reduced-motion:reduce){.timetable-chevron{transition:none}}
+
+/* V3.4 — atmospheric sky behind the life clock, driven by its own 24-hour scale. */
+.hero{position:relative;isolation:isolate;background:#19384f}
+.hero>.hero-copy,.hero>.dial-wrap{position:relative;z-index:1}
+.hero-sky{position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;overflow:hidden;
+  --sky-top:#17344e;--sky-mid:#31566d;--sky-bottom:#50788b;--sky-sun:0;--sky-moon:0;--sky-stars:0;--sky-clouds:.3;--sky-sun-y:12%;
+  background:linear-gradient(180deg,var(--sky-top),var(--sky-mid) 53%,var(--sky-bottom))}
+.hero-sky>div{position:absolute;pointer-events:none}
+.sky-atmosphere{inset:0;background:
+  radial-gradient(ellipse at 82% 18%,rgba(228,247,255,.16),transparent 36%),
+  radial-gradient(ellipse at 100% 99%,rgba(255,222,193,.19),transparent 52%)}
+.sky-stars{inset:0 0 20% 39%;opacity:var(--sky-stars);background:
+ radial-gradient(circle at 8% 23%,#e9f2fd 0 1px,transparent 1.8px),
+ radial-gradient(circle at 22% 9%,#fff 0 .8px,transparent 1.5px),
+ radial-gradient(circle at 35% 30%,#e0eefd 0 .8px,transparent 1.6px),
+ radial-gradient(circle at 45% 12%,#fff 0 1.1px,transparent 1.9px),
+ radial-gradient(circle at 56% 23%,#f0f7ff 0 .7px,transparent 1.4px),
+ radial-gradient(circle at 66% 8%,#e6edff 0 .8px,transparent 1.6px),
+ radial-gradient(circle at 75% 28%,#fff 0 1px,transparent 1.8px),
+ radial-gradient(circle at 94% 35%,#e0f0ff 0 .7px,transparent 1.4px),
+ radial-gradient(circle at 87% 10%,#fff 0 .9px,transparent 1.7px),
+ radial-gradient(circle at 95% 64%,#e5f0ff 0 .7px,transparent 1.4px),
+ radial-gradient(circle at 54% 44%,#e8f3ff 0 .7px,transparent 1.4px),
+ radial-gradient(circle at 14% 62%,#e9f4ff 0 .8px,transparent 1.5px)}
+.sky-clouds{inset:0;opacity:var(--sky-clouds);background:
+  radial-gradient(ellipse 17% 5% at 90% 57%,#e7f4fd77 0%,#dceefd33 42%,transparent 100%),
+  radial-gradient(ellipse 29% 5% at 82% 62%,#e1f3ff66 0%,#dceefd22 45%,transparent 100%),
+  radial-gradient(ellipse 19% 4% at 65% 10%,#f4f8fb44 0%,transparent 100%),
+  radial-gradient(ellipse 21% 5% at 99% 84%,#ffe6cb88 0%,#f8e0d433 50%,transparent 100%);
+  filter:blur(3px)}
+.sky-sun{width:clamp(34px,5vw,58px);aspect-ratio:1;right:4.6%;top:var(--sky-sun-y);border-radius:50%;opacity:var(--sky-sun);
+  background:radial-gradient(circle at 38% 35%,#fffce9 0%,#fff2c9 46%,#ffd29a 78%,#efba88 100%);
+  box-shadow:0 0 26px 10px #ffe6a337,0 0 58px 24px #ffdda41b}
+.sky-moon{width:clamp(32px,4.3vw,48px);aspect-ratio:1;right:5%;top:9%;opacity:var(--sky-moon);border-radius:50%;
+  background:radial-gradient(circle at 28% 69%,#d9e9f3 0%,#edf5fb 44%,#fcfdff 80%);mask-image:radial-gradient(circle at 70% 28%,transparent 0 48%,#000 50%);filter:drop-shadow(0 0 8px #d8edff88);transform:rotate(-16deg)}
+.sky-horizon{left:-10%;right:-10%;bottom:-12%;height:36%;opacity:.5;background:radial-gradient(ellipse at 80% 16%,#fff1d52e 0%,transparent 58%);filter:blur(9px)}
+.sky-shade{inset:0;background:linear-gradient(100deg,rgba(12,31,48,.78) 0%,rgba(13,39,57,.64) 43%,rgba(14,37,57,.3) 75%,rgba(14,32,50,.2) 100%),
+  linear-gradient(0deg,rgba(8,28,44,.33),transparent 48%)}
+.hero h2,.hero .clock,.hero .clock-phase strong{ text-shadow:0 1px 7px #102c4655}
+.hero .dial{box-shadow:0 0 0 1px #d6e8ef44,0 10px 36px #0b26383d}
+.hero .clock-next{background:#123246a0}
+@media(max-width:730px){
+ .sky-shade{background:linear-gradient(180deg,rgba(11,29,47,.67) 0%,rgba(13,37,56,.49) 48%,rgba(12,37,53,.42) 100%)}
+ .sky-sun,.sky-moon{right:5%;width:39px}
+ .sky-stars{inset:0 0 29% 14%}
+ .sky-clouds{filter:blur(4px)}
+}
+@media(max-width:360px){.sky-sun,.sky-moon{width:32px;right:4.8%}}
+@media print{.hero-sky{display:none!important}.hero{background:#193f53!important}}
