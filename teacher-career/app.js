@@ -82,10 +82,38 @@ function clockPeriod(minutes){
   const periods=[[180,'한밤중'],[300,'새벽녘'],[360,'동틀녘'],[540,'이른 아침'],[660,'아침'],[720,'오전'],[840,'한낮'],[1020,'오후'],[1140,'해질녘'],[1260,'초저녁'],[1380,'밤'],[1440,'깊은 밤']];
   return periods.find(([until])=>minutes<until)?.[1]||'자정';
 }
+// A symbolic school timetable on the 24-hour career scale, not a school's actual bell schedule.
+const CLOCK_SCHOOL_DAY=[
+  [0,'하루의 시작'],[180,'깊은 휴식'],[300,'출근 준비'],[420,'출근 시간'],
+  [500,'아침 조회'],[530,'1교시'],[580,'2교시'],[630,'3교시'],[680,'4교시'],
+  [730,'점심시간'],[790,'5교시'],[840,'6교시'],[890,'7교시'],[940,'종례시간'],
+  [970,'방과 후'],[1080,'퇴근 시간'],[1200,'저녁 휴식'],[1380,'하루 마무리'],
+  [1440,'교직의 마무리']
+];
 function clockSchoolPeriod(minutes){
-  if(minutes===1440)return '교직의 마무리';
-  const periods=[[180,'하루의 시작'],[300,'깊은 휴식'],[420,'출근 준비'],[500,'출근 시간'],[530,'아침 조회'],[580,'1교시'],[630,'2교시'],[680,'3교시'],[730,'4교시'],[790,'점심시간'],[840,'5교시'],[890,'6교시'],[940,'7교시'],[970,'종례시간'],[1080,'방과 후'],[1200,'퇴근 시간'],[1380,'저녁 휴식'],[1440,'하루 마무리']];
-  return periods.find(([until])=>minutes<until)?.[1]||'교직의 마무리';
+  for(let i=CLOCK_SCHOOL_DAY.length-1;i>=0;i--)if(minutes>=CLOCK_SCHOOL_DAY[i][0])return CLOCK_SCHOOL_DAY[i][1];return CLOCK_SCHOOL_DAY[0][1];
+}
+function clockUpcoming(progress,hire,retirement,now){
+  if(progress==null||hire==null||retirement==null||retirement<=hire)return null;
+  if(now>=retirement||progress>=1)return {done:true};
+  // Before the first class, the next memorable school milestone is morning homeroom.
+  const currentMinutes=clockMinutes(progress);
+  const next=CLOCK_SCHOOL_DAY.find(([at])=>at>=500&&at>currentMinutes);
+  if(!next)return {done:true};
+  const [at,label]=next;
+  const on=Math.min(retirement,Math.ceil((hire+(retirement-hire)*(at/1440))/DAY)*DAY);
+  const m=floorMonths(now,on),y=Math.floor(m/12),mo=m%12;
+  const remainDays=Math.max(0,Math.round((on-addMonths(now,m))/DAY));
+  const parts=[y?y+'년':'',mo?mo+'개월':'',!y&&!mo?Math.max(1,remainDays)+'일':''].filter(Boolean);
+  const name=at===1440?'정년퇴직':at===500?'아침 조회 시간':label;
+  return {at,name,on,remaining:parts.join(' ')};
+}
+function renderClockUpcoming(progress,d,retirement){
+  const upcoming=clockUpcoming(progress,d.hire,retirement,d.now),box=$('clock-next');
+  box.hidden=upcoming==null;
+  if(!upcoming)return;
+  put('clock-next-message',upcoming.done?'교직의 하루를 마쳤습니다.':upcoming.name+'까지 '+upcoming.remaining+' 남았습니다.');
+  put('clock-next-date',upcoming.done?'정년 도달':clockText(upcoming.at)+' · '+pretty(upcoming.on)+' 도달 예상');
 }
 function paintClock(progress){
   const dial=$('dial'),m=progress==null?null:clockMinutes(progress);
@@ -97,6 +125,7 @@ function paintClock(progress){
   dial.style.setProperty('--pct',(progress??0)*100+'%');
   dial.style.setProperty('--deg',(progress??0)*360+'deg');
   dial.querySelector('.dial-marker').hidden=progress==null;
+  $('clock-next').classList.toggle('is-sweeping',progress!=null&&progress!==clockTarget);
 }
 function cancelClockSweep(){if(clockFrame)cancelAnimationFrame(clockFrame);clockFrame=0}
 function clockHeroVisible(){
@@ -159,7 +188,7 @@ function bar(label,value,max){return '<div class="bar-row"><span class="bar-lbl"
 function checkHTML(items){return items.map(([title,ok,detail])=>'<div class="check '+(ok===true?'ok':ok===false?'no':'')+'"><span class="state">'+(ok===true?'✓':ok===false?'!':'?')+'</span><div><b>'+esc(title)+'</b><small>'+esc(detail)+'</small></div></div>').join('')}
 function milestones(items){const now=today();return items.map(([icon,title,detail,t])=>'<div class="mile"><div class="m-dot">'+icon+'</div><div><b>'+esc(title)+'</b><span>'+esc(detail)+'</span></div><time>'+esc(pretty(t))+(t==null?'':'<small class="mile-dday">'+(t===now?'D-day':t>now?'D-'+Math.ceil((t-now)/DAY).toLocaleString('ko-KR'):'D+'+Math.ceil((now-t)/DAY).toLocaleString('ko-KR'))+'</small>')+'</time></div>').join('')}
 function render(){const d=readDates(),r=retire(d.birth),valid=validHire(d),p=promotion(d),j=specialist(d),w=mtWindow(d,r),t=date(st.mtAt),mt=mtEstimate(d,r,t);let progress=valid&&r!=null&&r>d.hire?clamp((d.now-d.hire)/(r-d.hire),0,1):null;
-setClockProgress(progress);$('overview-start').hidden=valid&&d.birth!=null;put('dash-today',pretty(d.now)+' 기준');put('life-detail',progress==null?'생년월일과 유효한 임용일을 입력해 주세요.':ym(months(d.hire,d.now))+' 경과 · 정년까지 '+ym(months(d.now,r)));
+setClockProgress(progress);renderClockUpcoming(progress,d,r);$('overview-start').hidden=valid&&d.birth!=null;put('dash-today',pretty(d.now)+' 기준');put('life-detail',progress==null?'생년월일과 유효한 임용일을 입력해 주세요.':ym(months(d.hire,d.now))+' 경과 · 정년까지 '+ym(months(d.now,r)));
 put('k-career',valid?ym(months(d.hire,d.now)):'—');put('k-hire',valid?pretty(d.hire):'임용일 미입력/확인 필요');put('k-left',r==null?'—':ym(months(d.now,r)));put('k-retire',r==null?'생년월일 미입력':pretty(r));put('k-promo',valid?show(p.total)+(p.complete?'점':'점*'):'—');put('k-jang',valid?show(j.total)+' / 11':'—');put('k-jang-extra',j.eligible?'기본 요건 확인 완료':j.passed+' / '+j.check.length+' 요건 확인');
 $('milestones').innerHTML=milestones([['↗','최초 임용','정규 교원 임용일',valid?d.hire:null],['✓','1급 정교사 자격 취득','입력한 자격 취득일',date(st.certDate)],['◇','교육경력 13년','단순 예상 · 인정경력 및 휴직에 따라 달라짐',valid?addMonths(d.hire,156):null],['◷','명예퇴직 가능 학기말','재직기간 20년 및 정년 1년 전 조건',w?.first??null],['■','정년퇴직','만 62세 도달 학기말',r]]);
 $('dash-promo').innerHTML=bar('경력',p.care.p,70)+bar('근평',p.rating.p,100)+bar('연수·연구',p.t.p===null?null:p.t.p+p.r.p,30);$('dash-jang').innerHTML=bar('가감점',j.total,11)+bar('확인 요건',j.passed,j.check.length);put('promo-total',valid?show(p.total)+'점':'—');put('promo-sub',p.complete?'모든 계산 항목 입력 완료 · 참고 평정값':'부분 합계 · 미입력 항목 포함하지 않음');

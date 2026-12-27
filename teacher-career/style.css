@@ -162,3 +162,11 @@ footer{align-items:center;flex-wrap:wrap}footer .text-button{font-size:11px}
 @media(max-width:730px){.clock-reading{justify-content:center;gap:12px}.clock-phase{text-align:left;padding-left:12px}.clock-phase strong{font-size:18px}.clock-phase small{font-size:11px}}
 @media(max-width:360px){.clock-reading{gap:9px}.clock-phase{padding-left:9px}.clock-phase strong{font-size:16px}.clock-phase small{font-size:10px}}
 @media print{#clock-replay-hint{display:none!important}}
+
+/* V3.2 — the next symbolic school milestone, based on the actual career span. */
+.clock-next{margin-top:18px;display:grid;gap:5px;justify-items:start;min-height:84px;padding:11px 15px;border-left:3px solid #9fdacb;border-radius:0 9px 9px 0;background:#17384977;max-width:100%;overflow-wrap:anywhere}
+.clock-next-label{font-size:11px;letter-spacing:.055em;color:#add3cc;font-weight:700}
+.clock-next strong{font-size:16px;font-weight:750;color:#f3fbf8;line-height:1.4}
+.clock-next small{font-size:11px;color:#abc8c7;font-variant-numeric:tabular-nums}
+.clock-next.is-sweeping{visibility:hidden}
+@media(max-width:730px){.clock-next{justify-items:center;text-align:center;margin:15px auto 0;padding:10px 12px;border-left:none;border-top:2px solid #9fdacb;border-radius:9px;width:100%;min-height:80px}.clock-next strong{font-size:15px}}
