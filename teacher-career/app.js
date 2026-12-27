@@ -25,7 +25,7 @@ const pretty=t=>t==null?'—':iso(t).replace(/-/g,'. ');
 const r3=n=>Math.round((n+Number.EPSILON)*1000)/1000;
 function retire(birth){if(birth==null)return null;const [y,m]=ymd(birth),q=y+62;return m<=2?endMonth(q,2):m<=8?utc(q,8,31):endMonth(q+1,2)}
 function nextTermEnd(t){let [y,m,d]=ymd(t);if(m<=2)return endMonth(y,2);if(m<=8)return utc(y,8,31);return endMonth(y+1,2)}
-function defaultState(){const now=today();return {birth:'',hire:'',seoulHire:'',certDate:'',step:'',privateMonths:0,tempMonths:0,military:0,prior:[],pensionYears:'',pensionMonths:'',pensionAsOf:'',pensionMilitary:0,pensionAdjustment:0,leaves:[],roles:[],ratings:{},promoAt:iso(endMonth(schoolYear(now)+1,2)),careerA:'',careerB:'',careerC:'',qualScore:'',qualOverride:'',trainingCount:'',trainingScore:'',degreePromo:'0',researchOverride:'',awards:[],moe:0,abroad:0,credits:0,violence:0,eduBonus:0,specialMonths:0,commonOverride:'',selectOverride:'',jangAt:'2026-09-01',field:'4',cert:'',assignment:'',clearance:'',jangEduOverride:'',jangSeOverride:'',degreeJang:'0',jangDispatch:'',attempts:0,examPolicy:'',examPlan:'',examExpert:'',examField:'',examIndividual:'',examGroup:'',mtAt:'',mtStep:'',mtSalary:'',demo:false}}
+function defaultState(){const now=today();return {birth:'',hire:'',seoulHire:'',certDate:'',step:'',privateMonths:0,tempMonths:0,military:0,prior:[],pensionYears:'',pensionMonths:'',pensionAsOf:'',pensionMilitary:0,pensionAdjustment:0,leaves:[],roles:[],ratings:{},promoAt:iso(endMonth(schoolYear(now)+1,2)),careerA:'',careerB:'',careerC:'',qualScore:'',qualOverride:'',trainingCount:'',trainingScore:'',degreePromo:'0',researchOverride:'',awards:[],moe:0,abroad:0,credits:0,violence:0,eduBonus:0,specialMonths:0,commonOverride:'',selectOverride:'',jangAt:'2026-09-01',field:'4',cert:'',assignment:'',clearance:'',jangEduOverride:'',jangSeOverride:'',degreeJang:'0',jangDispatch:'',attempts:0,examPolicy:'',examPlan:'',examExpert:'',examField:'',examIndividual:'',examGroup:'',mtAt:'',mtStep:'',mtSalary:'',mtMode:'project',lrBaseDate:'',lrBaseYears:'',lrBaseMonths:0,lrBaseDays:0,lrPriorMonths:0,lrPriorDays:0,lrUsed5:0,lrUsed10:0,lrUsed20:0,lrDone5:'no',lrDone10:'no',lrDone20:'no',lrGrace5:'auto',lrGrace10:'auto',demo:false}}
 function normalize(v){let d=defaultState();if(!v||typeof v!=='object'||Array.isArray(v))return d;for(const k of Object.keys(d)){if(!(k in v))continue;const x=v[k];if(Array.isArray(d[k]))d[k]=Array.isArray(x)?x.filter(t=>t&&typeof t==='object'&&!Array.isArray(t)).slice(0,200):[];else if(k==='ratings')d[k]=x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).filter(([a,b])=>/^\d{4}$/.test(a)&&['string','number'].includes(typeof b))):{};else if(k==='demo')d[k]=x===true;else if(typeof x==='string'||typeof x==='number')d[k]=x}return d}
 let st;try{st=normalize(JSON.parse(localStorage.getItem(KEY)))}catch{st=defaultState()}
 let storageError=false, demoBase=null, demoIndex=-1, demoQueue=[], profileStep=1, toastTimer; if(st.demo){st.demo=false;}
@@ -69,7 +69,146 @@ const check=[
 return {edu,se,check,alloc,disp,degree,sel,bonus,pen,total:r3(bonus-pen),eligible:check.every(x=>x[1]===true),passed:check.filter(x=>x[1]===true).length}}
 function pensionMonths(d,t){if(!validHire(d)||t==null||t<d.hire)return null;const asOf=date(st.pensionAsOf);if(has(st.pensionYears)&&asOf!=null&&asOf>=d.hire&&asOf<=d.now){if(t<asOf)return null;return Math.max(0,num(st.pensionYears)*12+clamp(num(st.pensionMonths),0,11)+months(asOf,t)-leaveSegments(asOf,t,'gap'))}return Math.max(0,months(d.hire,t+DAY)+num(st.pensionAdjustment)+clamp(num(st.pensionMilitary),0,priorTotals(d).military)-leaveSegments(d.hire,t+DAY,'gap'))}
 function mtWindow(d,r){if(!validHire(d)||r==null)return null;let asOf=date(st.pensionAsOf),anchor=has(st.pensionYears)&&asOf!=null&&asOf>=d.hire&&asOf<=d.now?asOf:d.hire;let start=Math.max(anchor,d.hire);let first=nextTermEnd(start);const last=addMonths(r+DAY,-12)-DAY;for(let i=0;i<150&&first<=last;i++){const p=pensionMonths(d,first);if(p!=null&&p>=240-1e-8)return {first,last};first=nextTermEnd(first+DAY)}return null}
-function mtEstimate(d,r,t){const pm=pensionMonths(d,t);if(pm==null||r==null||t==null)return {pm,remaining:null,eligible:false,pay:null,base:null};const remaining=floorMonths(t+DAY,r+DAY);let base=opt(st.mtSalary,20000000);if(base===null){let step=opt(st.mtStep,40)??opt(st.step,40);base=step&&step>=1?PAY[Math.round(step)]:null}const eligible=pm>=240-1e-8&&remaining>=12&&t<r;return {pm,remaining,eligible,base,pay:eligible&&base!=null?Math.round(base*.34*(Math.min(60,remaining)+Math.max(0,Math.min(120,remaining)-60)/2)):null}}
+function mtEstimate(d,r,t){
+  const pm=pensionMonths(d,t);if(pm==null||r==null||t==null)return {pm,remaining:null,applied:null,eligible:false,pay:null,base:null,step:null,mode:''};
+  const remaining=floorMonths(t+DAY,r+DAY);
+  let base=opt(st.mtSalary,20000000),step=null,mode='직접 본봉';
+  if(base===null){
+    const manual=opt(st.mtStep,40),current=opt(st.step,40);
+    if(manual!=null&&manual>=1){step=Math.round(manual);mode='직접 호봉'}
+    else if(current!=null&&current>=1){const projected=st.mtMode!=='fixed';step=clamp(Math.round(current)+(projected?Math.floor(months(d.now,t)/12):0),1,40);mode=projected?'예상 호봉':'현재 호봉 고정'}
+    base=step==null?null:PAY[step];
+  }
+  const eligible=pm>=240-1e-8&&remaining>=12&&t<r&&t===nextTermEnd(t);
+  const applied=Math.min(60,remaining)+Math.max(0,Math.min(120,remaining)-60)/2;
+  return {pm,remaining,applied,eligible,base,step,mode,pay:eligible&&base!=null?Math.round(base*.34*applied):null};
+}
+// Long-service leave: national public servant service under Article 15(2), not promotion or pension points.
+const LONG_LEAVE_RULES=[
+  {id:5,from:5,to:10,days:3,effect:utc(2026,6,23),graceFrom:8,graceEnd:utc(2028,6,23)},
+  {id:10,from:10,to:20,days:5,effect:utc(2025,7,22),graceFrom:18,graceEnd:utc(2027,7,22)},
+  {id:20,from:20,to:null,days:7,effect:utc(2025,7,22)}
+];
+const LR_INCLUDED=new Set(['military','obligation','childcare','injury','dispatch','otherDispatch']);
+function lrExcludedIntervals(d){
+  const rows=[];
+  for(const l of st.leaves){
+    if(LR_INCLUDED.has(l.type))continue;
+    const a=date(l.start),b=l.ongoing==='yes'?d.now+DAY:date(l.end)==null?null:date(l.end)+DAY;
+    if(a==null||b==null||b<=a||b<=d.hire)continue;
+    rows.push([Math.max(a,d.hire),b]);
+  }
+  rows.sort((a,b)=>a[0]-b[0]);const merged=[];
+  for(const row of rows){const last=merged.at(-1);if(last&&row[0]<=last[1])last[1]=Math.max(last[1],row[1]);else merged.push([...row])}
+  return merged;
+}
+function lrExcludedDays(intervals,a,b){
+  return a>=b?0:intervals.reduce((sum,[lo,hi])=>sum+Math.max(0,Math.min(hi,b)-Math.max(lo,a))/DAY,0);
+}
+function lrPeriod(a,b){
+  if(a==null||b==null||b<a)return {years:0,months:0,days:0};
+  const m=floorMonths(a,b),remain=Math.round((b-addMonths(a,m))/DAY);
+  return {years:Math.floor(m/12),months:m%12,days:remain};
+}
+const lrPeriodText=x=>x.years+'년 '+x.months+'개월 '+x.days+'일';
+function lrModel(d){
+  if(!validHire(d))return null;
+  const intervals=lrExcludedIntervals(d),baseDay=date(st.lrBaseDate);
+  const entered=Boolean(st.lrBaseDate)||has(st.lrBaseYears);
+  const baseValid=baseDay!=null&&baseDay>=d.hire&&baseDay<=d.now&&has(st.lrBaseYears)&&Number.isInteger(+st.lrBaseYears)&&+st.lrBaseYears>=0&&+st.lrBaseYears<=80&&Number.isInteger(+st.lrBaseMonths)&&+st.lrBaseMonths>=0&&+st.lrBaseMonths<=11&&Number.isInteger(+st.lrBaseDays)&&+st.lrBaseDays>=0&&+st.lrBaseDays<=30;
+  // Military service before appointment is automatically included once, independently of pension contributions.
+  const military=priorTotals(d).military;
+  const preMonths=Math.floor(military)+clamp(Math.floor(num(st.lrPriorMonths)),0,960);
+  const preDays=Math.round((military-Math.floor(military))*30)+clamp(Math.floor(num(st.lrPriorDays)),0,30);
+  const anchor=baseValid?baseDay:d.hire;
+  const origin=baseValid?addMonths(baseDay,-(num(st.lrBaseYears)*12+num(st.lrBaseMonths)))-num(st.lrBaseDays)*DAY:addMonths(d.hire,-preMonths)-preDays*DAY;
+  // Work calendar advance excluding union of non-creditable dates; official anchor overrides earlier accrual.
+  function effective(at){
+    if(at>=anchor)return at-lrExcludedDays(intervals,anchor,at)*DAY;
+    return at+lrExcludedDays(intervals,at,anchor)*DAY;
+  }
+  function service(at){return lrPeriod(origin,effective(at))}
+  function milestone(years){
+    const target=addMonths(origin,years*12);
+    const hi=utc(2200,1),lo=d.hire;
+    if(effective(lo)>=target)return lo;
+    if(effective(hi)<target)return null;
+    // Bisection over the service calendar.
+    let a=lo,b=hi;
+    while(b-a>DAY){const mid=a+Math.floor((b-a)/DAY/2)*DAY;if(effective(mid)>=target)b=mid;else a=mid;}
+    return b;
+  }
+  return {intervals,anchor,origin,baseValid,entered,military,preMonths,preDays,effective,service,milestone};
+}
+function longLeave(d,r){
+  const m=lrModel(d);
+  if(!m)return {model:null,cards:[],total:0,active:[],upcoming:[],warnings:[]};
+  const now=d.now, warnings=[];
+  if(m.entered&&!m.baseValid)warnings.push('공식 복무 재직기간 기준일과 연·월·일을 모두 올바르게 입력하세요. 완성 전에는 경력 입력 기반 예상값을 표시합니다.');
+  if(st.leaves.some(l=>l.ongoing==='yes'&&!LR_INCLUDED.has(l.type)))warnings.push('미산입 휴직이 진행 중입니다. 이후 예상 도달일은 오늘까지의 기록 기준이며 실제 복직일에 따라 늦어질 수 있습니다.');
+  if(st.leaves.some(l=>l.type==='childcare'))warnings.push('육아휴직은 자녀별 인정한도(통상 자녀 1명당 3년) 내 산입으로 가정합니다. 한도 초과·시간선택제 합산이 있다면 공식 재직기간을 입력하세요.');
+  if(st.leaves.some(l=>['adoption','other','leave','otherDispatch'].includes(l.type)))warnings.push('입양·기타 휴직/파견의 법적 구분에 따라 산입 여부가 달라질 수 있습니다. 공식 복무 재직기간과 대조하세요.');
+  if(st.prior.some(x=>x.type!=='military')||num(st.privateMonths)||num(st.tempMonths))warnings.push('사립·기간제·그 밖의 임용 전 경력은 자동 산입하지 않습니다. 연금법상 인정되는 공무원 경력만 아래에 추가하세요.');
+  if(st.leaves.some(l=>date(l.start)==null||l.ongoing!=='yes'&&(date(l.end)==null||date(l.end)<date(l.start))))warnings.push('시작일 또는 종료일이 누락된 휴직은 산정에 반영되지 않았습니다.');
+  const cards=LONG_LEAVE_RULES.map(rule=>{
+    let start=m.milestone(rule.from),next=rule.to==null?null:m.milestone(rule.to);
+    const normalEnd=next==null?null:next-DAY;
+    const actualStart=start==null?null:Math.max(start,rule.effect);
+    let grace=false,graceKnown=true;
+    if(rule.graceEnd){
+      const manual=st['lrGrace'+rule.id];
+      if(manual==='yes'||manual==='no')grace=manual==='yes';
+      else if(d.hire>rule.effect){graceKnown=false;}
+      else {
+        const at=m.service(rule.effect),years=at.years+at.months/12;
+        grace=years>=rule.graceFrom&&years<rule.to;
+      }
+    }
+    const uncappedEnd=grace&&rule.graceEnd!=null?Math.max(normalEnd??rule.graceEnd,rule.graceEnd):normalEnd;
+    const end=r==null?uncappedEnd:uncappedEnd==null?r:Math.min(uncappedEnd,r);
+    const used=st['lrDone'+rule.id]==='yes'?rule.days:clamp(Math.floor(num(st['lrUsed'+rule.id])),0,rule.days);
+    const remaining=rule.days-used,expired=end!=null&&now>end;
+    const active=actualStart!=null&&now>=actualStart&&!expired&&(end==null||actualStart<=end);
+    const upcoming=actualStart!=null&&now<actualStart&&(end==null||actualStart<=end);
+    let status=actualStart==null?'도달일 확인 필요':end!=null&&actualStart>end?'해당 없음':used>=rule.days?'사용 완료':expired?'사용기간 종료':active?'사용 가능':upcoming?'예정':'확인 필요';
+    if(!graceKnown&&rule.graceEnd&&now<=rule.graceEnd&&end!=null&&now>end&&used<rule.days)status='유예 여부 확인';
+    return {...rule,start:actualStart,next,normalEnd,end,grace,graceKnown,used,remaining,active,upcoming,status};
+  });
+  const active=cards.filter(c=>c.active&&c.remaining>0),upcoming=cards.filter(c=>c.upcoming&&c.remaining>0).sort((a,b)=>a.start-b.start);
+  const onLeave=st.leaves.some(l=>!['dispatch','otherDispatch'].includes(l.type)&&date(l.start)!=null&&date(l.start)<=now&&(l.ongoing==='yes'||date(l.end)!=null&&date(l.end)>=now));
+  return {model:m,service:m.service(now),cards,total:active.reduce((a,c)=>a+c.remaining,0),active,upcoming,onLeave,warnings};
+}
+function renderLongLeave(d,r){
+  const result=longLeave(d,r),m=result.model;
+  const dateFmt=t=>t==null?'미확정':pretty(t);
+  const deadline=c=>c.end==null?'퇴직 전까지':dateFmt(c.end)+'까지';
+  const dday=t=>t==null?'':(t-d.now)===0?' · D-day':' · D-'+Math.max(0,Math.ceil((t-d.now)/DAY));
+  const earliest=result.active.filter(c=>c.end!=null).sort((a,b)=>a.end-b.end)[0],next=result.upcoming[0];
+  const gracePending=result.cards.some(c=>c.status==='유예 여부 확인');
+  put('lr-total',!m?'—':result.total+'일');
+  put('lr-total-sub',!m?'최초 임용일을 입력하세요.':result.onLeave?'현재 휴직 중 · 복직 후 사용 가능 여부 확인':gracePending?'법정 유예 여부 확인 필요':earliest?'가장 가까운 기한 '+deadline(earliest)+dday(earliest.end):result.total>0?'퇴직 전까지 사용':next?'다음 부여 예상 '+dateFmt(next.start):'현재 남은 휴가 없음');
+  put('lr-service',m?lrPeriodText(result.service):'—');
+  put('lr-basis',!m?'기본 경력 입력 필요':m.baseValid?'공식 복무 재직기간 '+dateFmt(m.anchor)+' 기준':'임용·병역·휴직 기록에 따른 예상');
+  put('lr-dash-value',!m?'경력 입력 필요':result.total+'일 남음');
+  put('lr-dash-detail',!m?'등록된 경력에서 휴가 일수와 기한을 계산합니다.':result.onLeave?'현재 휴직 중 · 복직 후 사용 가능 여부 확인':gracePending?'유예 대상인지 확인하세요.':earliest?deadline(earliest)+dday(earliest.end):result.total? '퇴직 전까지 사용':next?'다음 '+next.days+'일 · '+dateFmt(next.start)+' 예상':'사용할 남은 일수 없음');
+  put('lr-calc-note',m?(m.baseValid?'공식 입력값을 기준으로 이후 기록 반영':'임용 전 병역 '+show(m.military,1)+'개월 · 휴직 미산입 '+Math.round(lrExcludedDays(m.intervals,d.hire,d.now))+'일 반영'):'최초 임용일이 필요합니다.');
+  put('lr-warnings',result.warnings.join(' '));$('lr-warnings').hidden=!result.warnings.length;
+  for(const rule of LONG_LEAVE_RULES){
+    const id=rule.id,c=result.cards.find(x=>x.id===id),box=$('lr-card-'+id);
+    const done=st['lrDone'+id]==='yes',u=$('lr-used-'+id);
+    $('lr-done-'+id).checked=done;u.disabled=done;
+    const available=c?.active&&!done;
+    box.dataset.state=c?.status==='사용 완료'?'done':available?'active':c?.upcoming?'upcoming':'inactive';
+    put('lr-status-'+id,c?.status||'경력 입력 필요');
+    put('lr-balance-'+id,!c?'—':c.active?c.remaining+'일':c.upcoming?'예정 '+c.days+'일':'0일');
+    put('lr-window-'+id,c?(c.start==null?'시작일 확인 필요':dateFmt(c.start))+' ~ '+(c.end==null?'퇴직 전':dateFmt(c.end)):'임용일 입력 필요');
+    put('lr-deadline-'+id,!c?'—':c.status==='사용 완료'?'이 구간 사용 완료':c.status==='유예 여부 확인'?'유예 대상 확인 필요':c.active||c.upcoming?deadline(c)+(c.active?dday(c.end):''):c.status==='사용기간 종료'?'미사용분 소멸':'해당 없음');
+    if(rule.graceEnd){
+      put('lr-grace-info-'+id,!c?'경력 입력 후 자동 판정':!c.graceKnown?'시행일 당시 경력을 확인할 수 없습니다.':c.grace?'특례 적용 · 법정 기한 '+dateFmt(rule.graceEnd):'법정 특례 대상 아님');
+      $('lr-grace-note-'+id).hidden=false;
+    }
+  }
+}
 const put=(id,v)=>{$(id).textContent=v};
 
 // The animated display uses only the true career progress, never changing stored data.
@@ -279,7 +418,7 @@ function bar(label,value,max){return '<div class="bar-row"><span class="bar-lbl"
 function checkHTML(items){return items.map(([title,ok,detail])=>'<div class="check '+(ok===true?'ok':ok===false?'no':'')+'"><span class="state">'+(ok===true?'✓':ok===false?'!':'?')+'</span><div><b>'+esc(title)+'</b><small>'+esc(detail)+'</small></div></div>').join('')}
 function milestones(items){const now=today();return items.map(([icon,title,detail,t])=>'<div class="mile"><div class="m-dot">'+icon+'</div><div><b>'+esc(title)+'</b><span>'+esc(detail)+'</span></div><time>'+esc(pretty(t))+(t==null?'':'<small class="mile-dday">'+(t===now?'D-day':t>now?'D-'+Math.ceil((t-now)/DAY).toLocaleString('ko-KR'):'D+'+Math.ceil((now-t)/DAY).toLocaleString('ko-KR'))+'</small>')+'</time></div>').join('')}
 function render(){const d=readDates(),r=retire(d.birth),valid=validHire(d),p=promotion(d),j=specialist(d),w=mtWindow(d,r),t=date(st.mtAt),mt=mtEstimate(d,r,t);let progress=valid&&r!=null&&r>d.hire?clamp((d.now-d.hire)/(r-d.hire),0,1):null;
-setClockProgress(progress);renderClockUpcoming(progress,d,r);$('overview-start').hidden=valid&&d.birth!=null;put('dash-today',pretty(d.now)+' 기준');put('life-detail',progress==null?'생년월일과 유효한 임용일을 입력해 주세요.':ym(months(d.hire,d.now))+' 경과 · 정년까지 '+ym(months(d.now,r)));
+renderLongLeave(d,r);setClockProgress(progress);renderClockUpcoming(progress,d,r);$('overview-start').hidden=valid&&d.birth!=null;put('dash-today',pretty(d.now)+' 기준');put('life-detail',progress==null?'생년월일과 유효한 임용일을 입력해 주세요.':ym(months(d.hire,d.now))+' 경과 · 정년까지 '+ym(months(d.now,r)));
 put('k-career',valid?ym(months(d.hire,d.now)):'—');put('k-hire',valid?pretty(d.hire):'임용일 미입력/확인 필요');put('k-left',r==null?'—':ym(months(d.now,r)));put('k-retire',r==null?'생년월일 미입력':pretty(r));put('k-promo',valid?show(p.total)+(p.complete?'점':'점*'):'—');put('k-jang',valid?show(j.total)+' / 11':'—');put('k-jang-extra',j.eligible?'기본 요건 확인 완료':j.passed+' / '+j.check.length+' 요건 확인');
 $('milestones').innerHTML=milestones([['↗','최초 임용','정규 교원 임용일',valid?d.hire:null],['✓','1급 정교사 자격 취득','입력한 자격 취득일',date(st.certDate)],['◇','교육경력 13년','단순 예상 · 인정경력 및 휴직에 따라 달라짐',valid?addMonths(d.hire,156):null],['◷','명예퇴직 가능 학기말','재직기간 20년 및 정년 1년 전 조건',w?.first??null],['■','정년퇴직','만 62세 도달 학기말',r]]);
 $('dash-promo').innerHTML=bar('경력',p.care.p,70)+bar('근평',p.rating.p,100)+bar('연수·연구',p.t.p===null?null:p.t.p+p.r.p,30);$('dash-jang').innerHTML=bar('가감점',j.total,11)+bar('확인 요건',j.passed,j.check.length);put('promo-total',valid?show(p.total)+'점':'—');put('promo-sub',p.complete?'모든 계산 항목 입력 완료 · 참고 평정값':'부분 합계 · 미입력 항목 포함하지 않음');
@@ -287,9 +426,9 @@ $('promo-bars').innerHTML=bar('경력평정',p.care.p,70)+bar('근무성적',p.r
 put('career-detail',p.care.p==null?'먼저 임용일을 입력하세요.':'가 경력 '+show(p.care.a,1)+'개월, 나 경력 '+show(p.care.b,1)+'개월, 다 경력 '+show(p.care.c,1)+'개월 · 기본 '+show(p.care.base)+'점 + 초과 '+show(p.care.extra)+'점 = '+show(p.care.p)+'점');put('rating-detail',p.rating.p===null?'3개 학년도 이상 입력하면 계산됩니다.':p.rating.used.map((x,i)=>x.y+'학년도 '+show(x.v)+' × '+[34,33,33][i]+'%').join(' + ')+' = '+show(p.rating.p)+'점');put('training-detail','자격연수 '+show(p.t.q)+' / 9 · 직무연수 '+show(p.t.j)+' / 18 · 합산 '+show(p.t.p)+' / 27점');put('research-detail','연구대회 '+show(p.r.comp)+'점 · 학위 '+show(p.r.deg)+'점 · 인정 합계 '+show(p.r.p)+' / 3점');put('bonus-detail','공통: 교육부 연구학교 '+show(p.b.m)+' · 재외국민 '+show(p.b.ab)+' · 직무연수 '+show(p.b.tr)+' · 학폭 '+show(p.b.viol)+' → '+show(p.b.c)+'점. 서울: 보직 '+show(p.b.b.b)+' · 담임 '+show(p.b.b.d)+' · 교육감 지정 '+show(p.b.edu)+' · 장학/연구사 '+show(p.b.js)+' → '+show(p.b.s)+'점.'+(p.b.b.historic?' 2014년 이전 경과규정은 보수적으로 근사하므로 공식 평정점을 확인하세요.':''));
 put('jang-total',valid?show(j.total)+' / 11점':'—');put('jang-result',j.eligible?'기본 점검 항목 충족 · 최종 서류 심사 필요':'기본 점검 '+j.passed+'/'+j.check.length+' 충족 · 해당 연도 공고 확인');$('eligibility').innerHTML=checkHTML(j.check);$('jang-bars').innerHTML=bar('보직교사',j.alloc.b,6)+bar('담임·기획',j.alloc.d,3)+bar('선택 가산',j.sel,2);put('jang-explain','가산점 '+show(j.bonus)+'점 − 응시 감점 '+show(j.pen)+'점 = '+show(j.total)+'점. 학위 '+show(j.degree)+'점 / 파견 '+show(j.disp)+'점 중 유리한 하나 반영.');
 const examKeys=['examPolicy','examPlan','examExpert','examField','examIndividual','examGroup'];let ev=examKeys.map((k,i)=>opt(st[k],[30,20,30,50,30,20][i]));put('exam-detail',ev.every(x=>x!==null)?'1차: '+show(ev[0]+ev[1]+ev[2]+j.total,2)+'점(가감점 포함) · 2차: '+show(ev[3]+ev[4]+ev[5],2)+'점 · 단순 합계 '+show(ev.reduce((a,b)=>a+b,0)+j.total,2)+'점':'예상 점수를 모두 입력하면 단순 총합을 확인할 수 있습니다.');
-put('ret-date',pretty(r));put('ret-left',r==null?'생년월일 입력 필요':'오늘부터 '+ym(months(d.now,r))+' 남음');put('mt-date',w?pretty(w.first):'—');put('mt-pay',mt.pay==null?'—':mt.pay.toLocaleString('ko-KR')+'원');put('mt-note',t==null?'명퇴 희망일과 호봉을 입력해 주세요.':!mt.eligible?'재직기간 또는 정년 잔여기간 요건을 확인해 주세요.':mt.base==null?'호봉 또는 퇴직 당시 기본급을 입력해 주세요.':'세전 추정 · 기준 기본급 '+mt.base.toLocaleString('ko-KR')+'원 · 정년 잔여 '+mt.remaining+'개월');
+put('ret-date',pretty(r));put('ret-left',r==null?'생년월일 입력 필요':'오늘부터 '+ym(months(d.now,r))+' 남음');put('mt-date',w?pretty(w.first):'—');put('mt-pay',mt.pay==null?'—':mt.pay.toLocaleString('ko-KR')+'원');put('mt-note',t==null?'명퇴 희망일과 호봉을 입력해 주세요.':!mt.eligible?'재직기간·정년 잔여기간·학기말 요건을 확인해 주세요.':mt.base==null?'호봉 또는 퇴직 당시 기본급을 입력해 주세요.':'세전 추정 · '+(mt.step==null?mt.mode:mt.step+'호봉 ('+mt.mode+')')+' · 본봉 '+mt.base.toLocaleString('ko-KR')+'원 · 정년 잔여 '+mt.remaining+'개월 · 적용 '+mt.applied+'개월'+(mt.remaining>=120?' (10년 상한 적용)':''));
 $('mt-checks').innerHTML=checkHTML([['공무원연금 인정 재직기간 20년 이상',mt.pm==null?null:mt.pm>=240,mt.pm==null?'희망일/임용일 입력 필요':ym(mt.pm)],['정년 최소 1년 전 자진 퇴직',mt.remaining==null?null:mt.remaining>=12,mt.remaining==null?'생년월일 및 희망일 입력 필요':ym(mt.remaining)],['학기말 퇴직 희망일',t==null?null:t===nextTermEnd(t),t==null?'2월 말일 / 8월 31일':pretty(t)],['예산 및 제한 사유 심사',null,'해당 연도 공고와 교육청 확인 필요']]);
-let ts=[];if(w&&r){let z=Math.max(w.first,nextTermEnd(d.now));if(t!=null&&t>=w.first&&t<=w.last)z=nextTermEnd(t);for(let i=0;i<8&&z<=w.last;i++){let q=mtEstimate(d,r,z);ts.push('<tr><td>'+pretty(z)+'</td><td>'+q.remaining+'</td><td>'+(q.pay==null?'호봉 입력 필요':q.pay.toLocaleString('ko-KR')+'원')+'</td></tr>');z=nextTermEnd(z+DAY)}}$('ret-scenarios').innerHTML=ts.join('')||'<tr><td colspan="3" class="empty">나의 경력을 입력하면 비교 결과가 표시됩니다.</td></tr>';
+let ts=[];if(w&&r){let z=Math.max(w.first,nextTermEnd(d.now));if(t!=null&&t>=w.first&&t<=w.last)z=nextTermEnd(t);for(let i=0;i<8&&z<=w.last;i++){let q=mtEstimate(d,r,z);ts.push('<tr><td>'+pretty(z)+'</td><td>'+q.remaining+'</td><td>'+q.applied+(q.remaining>=120?' (상한)':'')+'</td><td>'+(q.base==null?'—':(q.step==null?'직접 본봉':q.step+'호봉')+' · '+q.base.toLocaleString('ko-KR')+'원')+'</td><td>'+(q.pay==null?'산정 요건 확인':q.pay.toLocaleString('ko-KR')+'원')+'</td></tr>');z=nextTermEnd(z+DAY)}}$('ret-scenarios').innerHTML=ts.join('')||'<tr><td colspan="5" class="empty">나의 경력을 입력하면 비교 결과가 표시됩니다.</td></tr>';
 const warnings=[];if(d.birth!=null&&d.hire!=null&&d.hire<=d.birth)warnings.push('임용일은 생년월일 이후여야 합니다.');if(d.seoul!=null&&d.hire!=null&&d.seoul<d.hire)warnings.push('서울 근무 시작일이 최초 임용일보다 앞섭니다.');if(date(st.certDate)!=null&&date(st.certDate)>d.now)warnings.push('1급 자격 취득일이 미래입니다.');if(st.prior.some(r=>date(r.start)!=null&&date(r.end)!=null&&(date(r.end)<date(r.start)||d.hire!=null&&date(r.end)>=d.hire)))warnings.push('임용 전 경력 중 임용일 이후 또는 종료일 오류가 있습니다.');if(st.leaves.some(r=>date(r.start)!=null&&(d.hire!=null&&date(r.start)<d.hire||r.ongoing!=='yes'&&date(r.end)!=null&&date(r.end)<date(r.start))))warnings.push('휴직 기간 중 임용일 이전 또는 종료일 오류가 있습니다.');put('date-warnings',warnings.join(' '));
 const pre=priorTotals(d), unavail=valid?leaveSegments(d.hire,d.now+DAY,'actual'):0, deducted=valid?leaveSegments(d.hire,d.now+DAY,'deduct'):0;const pensionNow=pensionMonths(d,d.now);
 put('basic-summary',valid?'임용 '+pretty(d.hire)+' · 현재 교직 '+ym(months(d.hire,d.now))+' · 1정 '+(date(st.certDate)!=null?pretty(date(st.certDate)):st.cert==='no'?'미취득':'취득일 미확인'):'생년월일과 최초 임용일을 입력하면 모든 계산이 시작됩니다.');
@@ -324,7 +463,7 @@ function renderRoles(){captureRoleOpen();let groups=new Map();st.roles.forEach((
 
 function renderRatings(){const d=readDates(),y=schoolYear(d.promoAt??d.now);$('ratings').innerHTML=Array.from({length:5},(_,i)=>y-i).map(y=>'<label>'+y+'학년도<input type="number" min="0" max="100" step="0.001" data-rating="'+y+'" value="'+esc(st.ratings[y]??'')+'" placeholder="미입력"></label>').join('')}
 function renderAll(){inputs();renderPrior();renderLeaves();renderAwards();renderRoles();renderRatings();decorateDates();render()}
-const headings={overview:'나의 교직 생애',profile:'경력 기록',promotion:'교감 승진 평정',specialist:'교육전문직원',retirement:'명예퇴직과 정년',sources:'기준 및 출처'};
+const headings={overview:'나의 교직 생애',profile:'경력 기록',promotion:'교감 승진 평정',specialist:'교육전문직원',retirement:'명예퇴직과 정년',longleave:'장기재직휴가',sources:'기준 및 출처'};
 function updateHeader(){const btn=$('header-cta'),profile=location.hash==='#profile';btn.textContent=profile?'결과 보기 →':validHire(readDates())?'경력 수정':'경력 입력';btn.dataset.go=profile?'overview':'profile'}
 function navigate(name,replace=false,step){if(!headings[name])name='overview';all('[data-page]').forEach(p=>p.hidden=p.dataset.page!==name);all('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===name);if(b.dataset.tab===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});put('heading',headings[name]);if(location.hash!=='#'+name){if(replace)history.replaceState(null,'','#'+name);else history.pushState(null,'','#'+name)}if(name==='profile')showStep(step||profileStep,false);updateHeader();window.scrollTo({top:0,behavior:'instant'});syncClockPage(name)}
 function toast(msg){put('toast',msg);$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3300)}
@@ -352,6 +491,7 @@ function handleInput(el){if(!el.matches('input,select')||['checkbox','file'].inc
 document.addEventListener('input',e=>handleInput(e.target));
 document.addEventListener('change',e=>{const el=e.target;if(el.dataset.reviewed!==undefined){st.roles[+el.dataset.reviewed].reviewed=el.checked;save();renderRoles();render();return}if(el.dataset.list==='roles')renderRoles();if(el.dataset.list==='leaves'&&['start','end','ongoing'].includes(el.dataset.field)){renderRoles();syncDisabledDates()}});
 document.addEventListener('click',e=>{const btn=e.target.closest('button');if(!btn)return;if(btn.hasAttribute('data-finish')||btn.id==='header-cta'&&location.hash==='#profile'){finishProfile();return}if(btn.dataset.stepNav){let n=+btn.dataset.stepNav;for(let k=1;k<n;k++)if(!validateStep(k))return;showStep(n);return}if(btn.dataset.tab||btn.dataset.go){navigate(btn.dataset.tab||btn.dataset.go,false,btn.dataset.step);return}if(btn.dataset.jump){$(btn.dataset.jump)?.scrollIntoView({behavior:'smooth',block:'start'});return}if(btn.dataset.role){const r=st.roles[+btn.dataset.roleIdx];if(r){let k=btn.dataset.role;r[k]=num(r[k])?0:roleMonthDefaults(r);fixOverlaps(r);r.reviewed=false;save();renderRoles();render()}return}if(btn.dataset.add){let k=btn.dataset.add;if(k==='prior')st.prior.push({start:'',end:'',type:'military'});if(k==='leaves')st.leaves.push({start:'',end:'',type:'childcare',rate:100,ongoing:'no'});if(k==='awards')st.awards.push({year:schoolYear(today()),scope:'regional',rank:1,team:1});save();renderAll();let el=document.querySelector('[data-list="'+k+'"][data-index="'+(st[k].length-1)+'"]');if(el){el.focus();el.scrollIntoView({block:'center',behavior:'smooth'})}return}if(btn.dataset.remove){let k=btn.dataset.remove,i=+btn.dataset.index;if(k==='roles'&&num(st.roles[i]?.bo)+num(st.roles[i]?.dam)+num(st.roles[i]?.plan)>0&&!confirm('이 학기의 등록 업무를 삭제할까요?'))return;st[k].splice(i,1);save();renderAll();toast('기록을 삭제했습니다.')}});
+for(const rule of LONG_LEAVE_RULES){$('lr-done-'+rule.id).onchange=e=>{st['lrDone'+rule.id]=e.target.checked?'yes':'no';save();render();toast(e.target.checked?'해당 구간 사용 완료로 기록했습니다.':'사용 완료 표시를 해제했습니다.')}};
 $('profile-next').onclick=()=>{if(profileStep===3){finishProfile();return}if(validateStep(profileStep))showStep(profileStep+1)};
 $('profile-prev').onclick=()=>showStep(profileStep-1);
 $('generate-years').onclick=()=>{if(generateRoles()){save();renderRoles();render();toast('누락 학기를 생성했습니다.')}};
