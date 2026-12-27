@@ -200,8 +200,8 @@ function renderLongLeave(d,r){
     const available=c?.active&&!done;
     box.dataset.state=c?.status==='사용 완료'?'done':available?'active':c?.upcoming?'upcoming':'inactive';
     put('lr-status-'+id,c?.status||'경력 입력 필요');
-    put('lr-balance-'+id,!c?'—':c.active?c.remaining+'일':c.upcoming?'예정 '+c.days+'일':'0일');
-    put('lr-window-'+id,c?(c.start==null?'시작일 확인 필요':dateFmt(c.start))+' ~ '+(c.end==null?'퇴직 전':dateFmt(c.end)):'임용일 입력 필요');
+    put('lr-balance-'+id,!c?'—':c.active?c.remaining+'일':c.upcoming&&c.remaining>0?'예정 '+c.remaining+'일':'0일');
+    put('lr-window-'+id,!c?'임용일 입력 필요':c.status==='해당 없음'?'신설 당시 해당 경력 구간 아님':c.start==null?'시작일 확인 필요':dateFmt(c.start)+' ~ '+(c.end==null?'퇴직 전':dateFmt(c.end)));
     put('lr-deadline-'+id,!c?'—':c.status==='사용 완료'?'이 구간 사용 완료':c.status==='유예 여부 확인'?'유예 대상 확인 필요':c.active||c.upcoming?deadline(c)+(c.active?dday(c.end):''):c.status==='사용기간 종료'?'미사용분 소멸':'해당 없음');
     if(rule.graceEnd){
       put('lr-grace-info-'+id,!c?'경력 입력 후 자동 판정':!c.graceKnown?'시행일 당시 경력을 확인할 수 없습니다.':c.grace?'특례 적용 · 법정 기한 '+dateFmt(rule.graceEnd):'법정 특례 대상 아님');
