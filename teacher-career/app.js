@@ -180,8 +180,11 @@ function clockSkyAt(minute){
   let index=1;
   while(index<CLOCK_SKY_PALETTE.length-1&&CLOCK_SKY_PALETTE[index][0]<m)index++;
   const a=CLOCK_SKY_PALETTE[index-1],b=CLOCK_SKY_PALETTE[index],t=(m-a[0])/(b[0]-a[0]);
-  const sun=skySmooth((m-310)/60)*(1-skySmooth((m-1105)/60));
-  const moon=1-sun;
+  // Independent fades: just a 3-minute, nearly invisible overlap at each twilight.
+  // Moon fades out 05:10–05:32; sun rises 05:29–05:55.
+  // Sun fades out 18:20–18:45; moon rises 18:42–19:05.
+  const sun=skySmooth((m-329)/26)*(1-skySmooth((m-1100)/25));
+  const moon=(1-skySmooth((m-310)/22))+skySmooth((m-1122)/23);
   const solarHeight=Math.max(0,Math.sin(Math.PI*clamp((m-330)/(1140-330),0,1)));
   return {
     top:skyMix(a[1],b[1],t),mid:skyMix(a[2],b[2],t),bottom:skyMix(a[3],b[3],t),
