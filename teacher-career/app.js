@@ -28,7 +28,7 @@ function nextTermEnd(t){let [y,m,d]=ymd(t);if(m<=2)return endMonth(y,2);if(m<=8)
 function defaultState(){const now=today();return {birth:'',hire:'',seoulHire:'',certDate:'',step:'',privateMonths:0,tempMonths:0,military:0,prior:[],pensionYears:'',pensionMonths:'',pensionAsOf:'',pensionMilitary:0,pensionAdjustment:0,leaves:[],roles:[],ratings:{},promoAt:iso(endMonth(schoolYear(now)+1,2)),careerA:'',careerB:'',careerC:'',qualScore:'',qualOverride:'',trainingCount:'',trainingScore:'',degreePromo:'0',researchOverride:'',awards:[],moe:0,abroad:0,credits:0,violence:0,eduBonus:0,specialMonths:0,commonOverride:'',selectOverride:'',jangAt:'2026-09-01',field:'4',cert:'',assignment:'',clearance:'',jangEduOverride:'',jangSeOverride:'',degreeJang:'0',jangDispatch:'',attempts:0,examPolicy:'',examPlan:'',examExpert:'',examField:'',examIndividual:'',examGroup:'',mtAt:'',mtStep:'',mtSalary:'',demo:false}}
 function normalize(v){let d=defaultState();if(!v||typeof v!=='object'||Array.isArray(v))return d;for(const k of Object.keys(d)){if(!(k in v))continue;const x=v[k];if(Array.isArray(d[k]))d[k]=Array.isArray(x)?x.filter(t=>t&&typeof t==='object'&&!Array.isArray(t)).slice(0,200):[];else if(k==='ratings')d[k]=x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).filter(([a,b])=>/^\d{4}$/.test(a)&&['string','number'].includes(typeof b))):{};else if(k==='demo')d[k]=x===true;else if(typeof x==='string'||typeof x==='number')d[k]=x}return d}
 let st;try{st=normalize(JSON.parse(localStorage.getItem(KEY)))}catch{st=defaultState()}
-let storageError=false, demoBase=null, profileStep=1, toastTimer; if(st.demo){st.demo=false;}
+let storageError=false, demoBase=null, demoIndex=-1, demoQueue=[], profileStep=1, toastTimer; if(st.demo){st.demo=false;}
 function save(){if(st.demo)return;try{localStorage.setItem(KEY,JSON.stringify(st));storageError=false}catch{storageError=true}}
 function readDates(){return {birth:date(st.birth),hire:date(st.hire),seoul:date(st.seoulHire)||date(st.hire),now:today(),promoAt:date(st.promoAt),jangAt:date(st.jangAt)}}
 function validHire(d){return d.hire!=null&&d.hire<=d.now&&(d.birth==null||d.hire>d.birth)}
@@ -295,7 +295,7 @@ put('prior-summary','임용 전 병역 '+show(pre.military,1)+'개월 · 사립 
 put('leave-summary',valid?'재직 중 비실근무 '+show(unavail,1)+'개월 · 승진 경력에서 제외 '+show(deducted,1)+'개월 · 실 교육경력은 '+show(Math.max(0,months(d.hire,d.now+DAY)-unavail),1)+'개월 (서울 근무 시작일은 별도 반영)':'최초 임용일 입력 후 합산됩니다.');
 put('pension-summary',pensionNow==null?'공단에서 확인한 재직기간 또는 임용일을 입력하세요.':'현재 명퇴용 재직기간 '+ym(pensionNow)+' · '+(has(st.pensionYears)&&date(st.pensionAsOf)!=null?'공단 기준일 이후 입력한 경력 단절 반영 · 그 외 연속 재직 가정':'임용일·승인 군경력에 따른 추정치, 공단 확인 필요'));
 let roleNow=roleCounts(d.now+DAY);$('role-overview').innerHTML=[['보직',roleNow.reduce((a,x)=>a+x.B,0)],['담임',roleNow.reduce((a,x)=>a+x.D,0)],['기획',roleNow.reduce((a,x)=>a+x.K,0)]].map(([n,v])=>'<div class="role-stat">'+n+' 누적<b>'+ym(v)+'</b></div>').join('');
-let status=storageError?'브라우저 저장 공간이 제한되어 있습니다. JSON으로 백업하세요.':st.demo?'예시 데이터로 체험 중입니다. 예시 종료를 누르면 내 기록으로 돌아갑니다.':'입력 내용은 현재 브라우저에 자동 저장됩니다. 평정값은 공식 심사 전 참고용입니다.';if(st.hire&&!valid)status='임용일이 생년월일보다 늦고 오늘 이전인지 확인하세요.';if(st.certDate&&date(st.certDate)>d.now)status='1급 정교사 취득일이 오늘 이후입니다. 실제 취득일을 확인하세요.';if(st.prior.some(x=>date(x.start)!=null&&d.hire!=null&&date(x.start)>=d.hire))status='임용 이후 시작된 경력을 임용 전 경력에 입력했습니다. 휴직·파견 기록으로 옮겨주세요.';if(new Set(st.roles.map(r=>r.year+'-'+r.sem)).size<st.roles.length)status='중복 학기 기록이 있습니다. 같은 학기의 첫 행만 산정하므로 경력 기록에서 정리하세요.';put('status',status);$('demo').textContent=st.demo?'예시 종료':'예시 체험';updateHeader();
+let status=storageError?'브라우저 저장 공간이 제한되어 있습니다. JSON으로 백업하세요.':st.demo?'예시 체험 · '+(DEMO_PROFILES[demoIndex]?.name||'가상 교직 경력')+' · 내 기록은 변경되지 않습니다.':'입력 내용은 현재 브라우저에 자동 저장됩니다. 평정값은 공식 심사 전 참고용입니다.';if(st.hire&&!valid)status='임용일이 생년월일보다 늦고 오늘 이전인지 확인하세요.';if(st.certDate&&date(st.certDate)>d.now)status='1급 정교사 취득일이 오늘 이후입니다. 실제 취득일을 확인하세요.';if(st.prior.some(x=>date(x.start)!=null&&d.hire!=null&&date(x.start)>=d.hire))status='임용 이후 시작된 경력을 임용 전 경력에 입력했습니다. 휴직·파견 기록으로 옮겨주세요.';if(new Set(st.roles.map(r=>r.year+'-'+r.sem)).size<st.roles.length)status='중복 학기 기록이 있습니다. 같은 학기의 첫 행만 산정하므로 경력 기록에서 정리하세요.';put('status',status);$('demo').textContent=st.demo?'다른 예시 ↻':'예시 체험';$('demo-exit').hidden=!st.demo;$('import').disabled=st.demo;$('reset').disabled=st.demo;updateHeader();
 }
 function inputs(){all('[data-key]').forEach(el=>{let val=st[el.dataset.key];el.value=val??''})}
 function rowInput(list,i,key,type,val,label,extra=''){return '<label>'+esc(label)+'<input type="'+(type==='date'?'text':type)+'" '+(type==='date'?'class="date-text" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD"':'')+' data-list="'+list+'" data-index="'+i+'" data-field="'+key+'" value="'+esc(val??'')+'" '+extra+'></label>'}
@@ -360,8 +360,56 @@ $('role-filter').onchange=()=>{captureRoleOpen();roleFilter=$('role-filter').val
 $('role-expand').onclick=()=>{let a=all('#roles .role-year'),next=a.some(x=>!x.open);a.forEach(x=>x.open=next);put('role-expand',next?'전체 접기':'전체 펼치기')};
 
 $('reset').onclick=()=>{if(confirm('이 브라우저에서 저장한 모든 경력 정보를 삭제할까요?')){st=defaultState();demoBase=null;openedYears=null;openedTerms.clear();profileStep=1;save();renderAll();navigate('overview')}};
-$('demo').onclick=()=>{if(st.demo){st=demoBase??defaultState();demoBase=null;openedYears=null;openedTerms.clear();renderAll();navigate('overview');toast('내 기록으로 돌아왔습니다.');return}demoBase=normalize(st);const d=defaultState();const y=schoolYear(today());st={...d,birth:'1987-05-16',hire:'2013-03-01',step:23,military:18,certDate:'2016-08-20',degreePromo:'1.5',degreeJang:'1',qualScore:94,trainingCount:3,trainingScore:96,cert:'yes',assignment:'yes',clearance:'yes',credits:30,violence:4,eduBonus:24,moe:12,attempts:1,roles:Array.from({length:12},(_,i)=>({year:y-6+Math.floor(i/2),sem:i%2+1,bo:i<6?0:6,dam:i<6?6:0,plan:0,overlap:0,jover:0})),ratings:Object.fromEntries([98,99,97,96,98].map((v,i)=>[y-i,v])),demo:true};generateRoles();openedYears=null;openedTerms.clear();renderAll();navigate('overview');toast('예시 모드 · 내 기록은 변경되지 않습니다.')};
-$('export').onclick=()=>{let url=URL.createObjectURL(new Blob([JSON.stringify(st,null,2)],{type:'application/json'}));let a=document.createElement('a');a.href=url;a.download='seoul-teacher-career-'+iso(today())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+// Five fictional profiles, kept relative to the school year so their career stages stay useful.
+const DEMO_PROFILES=[
+  {name:'수업과 담임에 집중하는 교사',age:40,years:14,step:24,headYears:2,damYears:7,military:18,degreePromo:'0',degreeJang:'0',credits:20,violence:2},
+  {name:'육아휴직 후 복직한 중견 교사',age:45,years:18,step:27,headYears:3,damYears:8,childcare:true,degreePromo:'1.5',degreeJang:'1',credits:30,violence:4},
+  {name:'교육전문직을 준비하는 교사',age:49,years:23,step:33,headYears:7,damYears:10,military:21,degreePromo:'1.5',degreeJang:'1',credits:50,violence:6,attempts:2},
+  {name:'승진을 준비하는 경력 교사',age:54,years:28,step:37,headYears:12,damYears:12,degreePromo:'3',degreeJang:'2',credits:50,violence:10},
+  {name:'정년을 앞두고 다음을 준비하는 교사',age:58,years:32,step:40,headYears:8,damYears:18,military:24,degreePromo:'1.5',degreeJang:'1',credits:40,violence:8}
+];
+function nextDemoIndex(){
+  if(!demoQueue.length){
+    demoQueue=DEMO_PROFILES.map((_,i)=>i);
+    for(let i=demoQueue.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[demoQueue[i],demoQueue[j]]=[demoQueue[j],demoQueue[i]]}
+    if(demoQueue[0]===demoIndex)[demoQueue[0],demoQueue[1]]=[demoQueue[1],demoQueue[0]];
+  }
+  return demoQueue.shift();
+}
+function buildDemo(index,now=today()){
+  const p=DEMO_PROFILES[index],y=schoolYear(now),h=y-p.years;
+  const d={...defaultState(),birth:iso(utc(y-p.age,5,16)),hire:iso(utc(h,3)),seoulHire:iso(utc(h,3)),certDate:iso(utc(h+4,8,20)),step:p.step,military:p.military||0,degreePromo:p.degreePromo,degreeJang:p.degreeJang,qualScore:91+index,trainingCount:3,trainingScore:94+index,cert:'yes',assignment:'yes',clearance:'yes',credits:p.credits,violence:p.violence,eduBonus:12+index*12,moe:index>=2?12:0,attempts:p.attempts||0,jangAt:iso(utc(y,9)),ratings:Object.fromEntries([97,99,96,98,97].map((v,i)=>[y-i,v])),demo:true};
+  if(p.childcare)d.leaves=[{type:'childcare',start:iso(utc(h+6,3)),end:iso(endMonth(h+7,2)),rate:100,ongoing:'no'}];
+  return d;
+}
+function resetDemoView(){
+  openedYears=null;openedTerms.clear();roleFilter='all';profileStep=1;
+  $('roles').innerHTML='';
+  renderAll();navigate('overview');
+}
+function showDemo(index){
+  demoIndex=index;st=buildDemo(index);generateRoles();
+  const p=DEMO_PROFILES[index],y=schoolYear(today());
+  for(const r of st.roles){
+    // Populate plausible completed and current terms, respecting leave and hire dates.
+    const available=roleMonthDefaults(r);
+    if(r.year>=y-p.headYears&&p.headYears>0)r.bo=available;
+    else if(r.year>=y-p.headYears-p.damYears)r.dam=available;
+    r.reviewed=true;fixOverlaps(r);
+  }
+  resetDemoView();
+  toast('예시 체험 · '+p.name);
+}
+$('demo').onclick=()=>{
+  if(!st.demo)demoBase=st;
+  showDemo(nextDemoIndex());
+};
+$('demo-exit').onclick=()=>{
+  if(!st.demo)return;
+  st=demoBase??defaultState();demoBase=null;
+  resetDemoView();toast('내 기록으로 돌아왔습니다.');
+};
+$('export').onclick=()=>{let url=URL.createObjectURL(new Blob([JSON.stringify(st,null,2)],{type:'application/json'}));let a=document.createElement('a');a.href=url;a.download=(st.demo?'example-teacher-career-':'seoul-teacher-career-')+iso(today())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 $('import').onclick=()=>$('import-file').click();$('import-file').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{if(f.size>1000000)throw Error('파일 크기 초과');let obj=JSON.parse(await f.text());if(!obj||typeof obj!=='object'||!('hire'in obj)||!('birth'in obj))throw Error('백업 형식 오류');if(confirm('현재 기록을 백업 파일로 교체할까요?')){st=normalize(obj);st.demo=false;demoBase=null;openedYears=null;openedTerms.clear();save();renderAll();navigate('profile',false,1);toast('백업을 불러왔습니다.')}}catch(err){alert('백업을 불러올 수 없습니다: '+err.message)}e.target.value=''};
 $('print').onclick=()=>window.print();$('earliest').onclick=()=>{const d=readDates(),w=mtWindow(d,retire(d.birth));if(!w){alert('정년과 임용일을 확인하세요.');return}const next=Math.max(w.first,nextTermEnd(d.now));if(next>w.last){alert('현재 시점 이후 기본 요건을 충족하는 학기말이 없습니다.');return}st.mtAt=iso(next);save();renderAll()};
 let docCandidates=[];
