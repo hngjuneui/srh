@@ -157,11 +157,8 @@ footer{align-items:center;flex-wrap:wrap}footer .text-button{font-size:11px}
 .hero.clock-interactive{cursor:pointer}
 .hero.clock-interactive .dial{touch-action:manipulation}
 .hero.clock-interactive .dial:focus-visible{outline:3px solid #a4e4d0;outline-offset:7px}
-#clock-replay-hint{color:#d5f2e9;white-space:nowrap}
-@media (hover:hover){.hero.clock-interactive:hover #clock-replay-hint{text-decoration:underline;text-underline-offset:3px}}
 @media(max-width:730px){.clock-reading{justify-content:center;gap:12px}.clock-phase{text-align:left;padding-left:12px}.clock-phase strong{font-size:18px}.clock-phase small{font-size:11px}}
 @media(max-width:360px){.clock-reading{gap:9px}.clock-phase{padding-left:9px}.clock-phase strong{font-size:16px}.clock-phase small{font-size:10px}}
-@media print{#clock-replay-hint{display:none!important}}
 
 /* V3.2 — the next symbolic school milestone, based on the actual career span. */
 .clock-next{margin-top:18px;display:grid;gap:5px;justify-items:start;min-height:84px;padding:11px 15px;border-left:3px solid #9fdacb;border-radius:0 9px 9px 0;background:#17384977;max-width:100%;overflow-wrap:anywhere}
@@ -263,5 +260,3 @@ footer{border-top:1px solid #cfdddf;padding-top:17px;justify-content:space-betwe
 .side nav .nav-icon{display:inline-grid;place-items:center;flex-shrink:0;width:23px;color:inherit}.nav-icon svg{display:block;width:21px;height:21px}@media(max-width:730px){.side nav .nav-icon{width:22px}.nav-icon svg{width:20px;height:20px}}
 
 /* Visible, keyboard-accessible animation controls on both touch and desktop. */
-#clock-replay-hint{border:1px solid #c7e8e066;background:#ffffff10;color:#effbf7;border-radius:7px;padding:5px 9px;font-size:11px;font-weight:650;white-space:nowrap;line-height:1.3;cursor:pointer}
-#clock-replay-hint:hover{background:#ffffff26;text-decoration:none}
