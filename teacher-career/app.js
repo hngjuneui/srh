@@ -212,8 +212,21 @@ function renderLongLeave(d,r){
 const put=(id,v)=>{$(id).textContent=v};
 
 // The animated display uses only the true career progress, never changing stored data.
-const clockMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
-let clockTarget=null,clockFrame=0,clockActive=false,clockPlayed=false,clockInitialized=false;
+const clockMotion=window.matchMedia?window.matchMedia('(prefers-reduced-motion: reduce)'):{matches:false};
+const CLOCK_AUTO_KEY='teacher-career-clock-auto-override';
+let clockAutoOverride=false;
+try{clockAutoOverride=localStorage.getItem(CLOCK_AUTO_KEY)==='yes'}catch{}
+let clockTarget=null,clockFrame=null,clockActive=false,clockPlayed=false,clockInitialized=false;
+const clockRAF=cb=>typeof window.requestAnimationFrame==='function'?window.requestAnimationFrame(cb):window.setTimeout(()=>cb(Date.now()),16);
+const clockCAF=id=>typeof window.cancelAnimationFrame==='function'?window.cancelAnimationFrame(id):window.clearTimeout(id);
+const clockAutoAllowed=()=>!clockMotion.matches||clockAutoOverride;
+function updateClockControls(){
+  const available=clockTarget!=null,button=$('clock-auto-toggle');
+  $('clock-replay-hint').hidden=!available;
+  button.hidden=!available||!clockMotion.matches;
+  button.setAttribute('aria-pressed',String(clockAutoOverride));
+  button.textContent=clockAutoOverride?'자동 재생 끄기':'자동 재생 켜기';
+}
 function clockMinutes(progress){return Math.min(1440,Math.floor(clamp(progress,0,1)*1440))}
 function clockText(minutes){return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')}
 function clockPeriod(minutes){
@@ -358,28 +371,30 @@ function paintClock(progress){
   dial.querySelector('.dial-marker').hidden=progress==null;
   $('clock-next').classList.toggle('is-sweeping',progress!=null&&progress!==clockTarget);
 }
-function cancelClockSweep(){if(clockFrame)cancelAnimationFrame(clockFrame);clockFrame=0}
+function cancelClockSweep(){if(clockFrame!=null)clockCAF(clockFrame);clockFrame=null}
 function clockHeroVisible(){
   const hero=$('dial').closest('.hero'),r=hero.getBoundingClientRect(),h=window.innerHeight||document.documentElement.clientHeight;
-  return r.height>0&&r.width>0&&Math.max(0,Math.min(r.bottom,h)-Math.max(r.top,0))>=Math.min(r.height,h)*.25;
+  return !!h&&r.height>0&&r.width>0&&Math.max(0,Math.min(r.bottom,h)-Math.max(r.top,0))>=Math.min(r.height,h)*.25;
 }
-function replayClock(){
-  if(!clockActive||clockTarget==null)return;
-  cancelClockSweep();clockPlayed=true;
+function replayClock(explicit=false){
+  if(!clockActive||clockTarget==null||document.hidden)return;
+  cancelClockSweep();
   const target=clockTarget;
-  if(clockMotion.matches||target===0||document.hidden){paintClock(target);return}
+  if((!explicit&&!clockAutoAllowed())||target===0){clockPlayed=true;paintClock(target);return}
+  clockPlayed=true;
   paintClock(0);
   const duration=1550+Math.min(1,target)*650;
-  let started=null;
+  let previous=null,elapsed=0;
   function step(timestamp){
-    if(started==null)started=timestamp;
-    const f=Math.min(1,Math.max(0,(timestamp-started)/duration));
-    // Ease out smoothly so the marker comes to rest at the exact current location.
+    if(document.hidden||!clockActive){cancelClockSweep();clockPlayed=false;paintClock(clockTarget);return}
+    if(previous!=null)elapsed+=Math.min(100,Math.max(0,timestamp-previous));
+    previous=timestamp;
+    const f=Math.min(1,elapsed/duration);
     const eased=1-Math.pow(1-f,3);
     paintClock(f===1?target:target*eased);
-    if(f<1)clockFrame=requestAnimationFrame(step);else clockFrame=0;
+    if(f<1)clockFrame=clockRAF(step);else clockFrame=null;
   }
-  clockFrame=requestAnimationFrame(step);
+  clockFrame=clockRAF(step);
 }
 function maybePlayClock(){if(clockActive&&!clockPlayed&&clockTarget!=null&&!document.hidden&&clockHeroVisible())replayClock()}
 function setClockProgress(progress){
@@ -388,7 +403,7 @@ function setClockProgress(progress){
   const dial=$('dial'),available=progress!=null;
   dial.setAttribute('aria-disabled',String(!available));dial.tabIndex=available?0:-1;
   dial.closest('.hero').classList.toggle('clock-interactive',available);
-  $('clock-replay-hint').hidden=!available;
+  updateClockControls();
   if(available){const m=clockMinutes(progress);dial.setAttribute('aria-label','교직 생애 '+clockText(m)+', '+(progress*100).toFixed(1)+'% 경과, '+clockPeriod(m)+', '+clockSchoolDetail(m)+'. 눌러 다시 재생')}
   else dial.setAttribute('aria-label','교직 생애 진행률 미입력');
   paintClock(progress);
@@ -396,23 +411,39 @@ function setClockProgress(progress){
 }
 function syncClockPage(name){
   const next=name==='overview';
-  if(next===clockActive)return;
+  if(next===clockActive){if(next)maybePlayClock();return}
   clockActive=next;cancelClockSweep();
   if(!next){paintClock(clockTarget);return}
   clockPlayed=false;
-  // Begin on the first visible frame, rather than showing an already-filled ring.
-  if(clockTarget!=null&&!clockMotion.matches&&clockHeroVisible()){paintClock(0);maybePlayClock()}
+  if(clockTarget!=null&&clockAutoAllowed()&&!document.hidden&&clockHeroVisible()){paintClock(0);maybePlayClock()}
   else{paintClock(clockTarget);maybePlayClock()}
 }
 function initClockMotion(){
-  const dial=$('dial'),hero=dial.closest('.hero');
-  hero.addEventListener('click',()=>replayClock());
-  dial.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&clockTarget!=null){e.preventDefault();replayClock()}});
+  const dial=$('dial'),hero=dial.closest('.hero'),replay=$('clock-replay-hint'),auto=$('clock-auto-toggle');
+  hero.addEventListener('click',()=>replayClock(true));
+  replay.addEventListener('click',e=>{e.stopPropagation();replayClock(true)});
+  auto.addEventListener('click',e=>{
+    e.stopPropagation();clockAutoOverride=!clockAutoOverride;
+    try{localStorage.setItem(CLOCK_AUTO_KEY,clockAutoOverride?'yes':'no')}catch{}
+    updateClockControls();
+    if(clockAutoOverride)replayClock(true);
+    else{cancelClockSweep();paintClock(clockTarget);clockPlayed=true}
+  });
+  dial.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&clockTarget!=null){e.preventDefault();replayClock(true)}});
   if('IntersectionObserver' in window){const observer=new IntersectionObserver(()=>maybePlayClock(),{threshold:[0,.25,.5]});observer.observe(hero)}
-  else window.addEventListener('scroll',maybePlayClock,{passive:true});
-  const settle=()=>{if(clockMotion.matches){cancelClockSweep();paintClock(clockTarget);clockPlayed=true}};
+  window.addEventListener('scroll',maybePlayClock,{passive:true});
+  window.addEventListener('resize',maybePlayClock,{passive:true});
+  window.addEventListener('pageshow',maybePlayClock);
+  const settle=()=>{
+    updateClockControls();
+    if(!clockAutoAllowed()){cancelClockSweep();paintClock(clockTarget);clockPlayed=true}
+    else{clockPlayed=false;maybePlayClock()}
+  };
   if(clockMotion.addEventListener)clockMotion.addEventListener('change',settle);else clockMotion.addListener?.(settle);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelClockSweep();paintClock(clockTarget)}else maybePlayClock()});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){if(clockFrame!=null)clockPlayed=false;cancelClockSweep();paintClock(clockTarget)}
+    else maybePlayClock();
+  });
 }
 
 function bar(label,value,max){return '<div class="bar-row"><span class="bar-lbl">'+esc(label)+'</span><span class="track" role="meter" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="'+max+'" aria-valuenow="'+(value??0)+'"><i style="width:'+clamp((value??0)/max*100,0,100)+'%"></i></span><em>'+show(value)+' / '+show(max)+'</em></div>'}
