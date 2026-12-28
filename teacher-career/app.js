@@ -223,6 +223,7 @@ const clockAutoAllowed=()=>!clockMotion.matches||clockAutoOverride;
 function updateClockControls(){
   const available=clockTarget!=null,button=$('clock-auto-toggle');
   $('clock-replay-hint').hidden=!available;
+  if(!button)return; // Older cached HTML may not yet contain this control.
   button.hidden=!available||!clockMotion.matches;
   button.setAttribute('aria-pressed',String(clockAutoOverride));
   button.textContent=clockAutoOverride?'자동 재생 끄기':'자동 재생 켜기';
@@ -422,7 +423,7 @@ function initClockMotion(){
   const dial=$('dial'),hero=dial.closest('.hero'),replay=$('clock-replay-hint'),auto=$('clock-auto-toggle');
   hero.addEventListener('click',()=>replayClock(true));
   replay.addEventListener('click',e=>{e.stopPropagation();replayClock(true)});
-  auto.addEventListener('click',e=>{
+  auto?.addEventListener('click',e=>{
     e.stopPropagation();clockAutoOverride=!clockAutoOverride;
     try{localStorage.setItem(CLOCK_AUTO_KEY,clockAutoOverride?'yes':'no')}catch{}
     updateClockControls();
