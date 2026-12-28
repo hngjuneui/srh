@@ -212,21 +212,13 @@ function renderLongLeave(d,r){
 const put=(id,v)=>{$(id).textContent=v};
 
 // The animated display uses only the true career progress, never changing stored data.
-const clockMotion=window.matchMedia?window.matchMedia('(prefers-reduced-motion: reduce)'):{matches:false};
-const CLOCK_AUTO_KEY='teacher-career-clock-auto-override';
-let clockAutoOverride=false;
-try{clockAutoOverride=localStorage.getItem(CLOCK_AUTO_KEY)==='yes'}catch{}
 let clockTarget=null,clockFrame=null,clockActive=false,clockPlayed=false,clockInitialized=false;
 const clockRAF=cb=>typeof window.requestAnimationFrame==='function'?window.requestAnimationFrame(cb):window.setTimeout(()=>cb(Date.now()),16);
 const clockCAF=id=>typeof window.cancelAnimationFrame==='function'?window.cancelAnimationFrame(id):window.clearTimeout(id);
-const clockAutoAllowed=()=>!clockMotion.matches||clockAutoOverride;
 function updateClockControls(){
-  const available=clockTarget!=null,button=$('clock-auto-toggle');
-  $('clock-replay-hint').hidden=!available;
-  if(!button)return; // Older cached HTML may not yet contain this control.
-  button.hidden=!available||!clockMotion.matches;
-  button.setAttribute('aria-pressed',String(clockAutoOverride));
-  button.textContent=clockAutoOverride?'자동 재생 끄기':'자동 재생 켜기';
+  $('clock-replay-hint').hidden=clockTarget==null;
+  // Hide the former toggle if the browser still has an old cached HTML document.
+  const oldToggle=$('clock-auto-toggle');if(oldToggle)oldToggle.hidden=true;
 }
 function clockMinutes(progress){return Math.min(1440,Math.floor(clamp(progress,0,1)*1440))}
 function clockText(minutes){return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')}
@@ -377,11 +369,11 @@ function clockHeroVisible(){
   const hero=$('dial').closest('.hero'),r=hero.getBoundingClientRect(),h=window.innerHeight||document.documentElement.clientHeight;
   return !!h&&r.height>0&&r.width>0&&Math.max(0,Math.min(r.bottom,h)-Math.max(r.top,0))>=Math.min(r.height,h)*.25;
 }
-function replayClock(explicit=false){
+function replayClock(){
   if(!clockActive||clockTarget==null||document.hidden)return;
   cancelClockSweep();
   const target=clockTarget;
-  if((!explicit&&!clockAutoAllowed())||target===0){clockPlayed=true;paintClock(target);return}
+  if(target===0){clockPlayed=true;paintClock(target);return}
   clockPlayed=true;
   paintClock(0);
   const duration=1550+Math.min(1,target)*650;
@@ -416,31 +408,18 @@ function syncClockPage(name){
   clockActive=next;cancelClockSweep();
   if(!next){paintClock(clockTarget);return}
   clockPlayed=false;
-  if(clockTarget!=null&&clockAutoAllowed()&&!document.hidden&&clockHeroVisible()){paintClock(0);maybePlayClock()}
+  if(clockTarget!=null&&!document.hidden&&clockHeroVisible()){paintClock(0);maybePlayClock()}
   else{paintClock(clockTarget);maybePlayClock()}
 }
 function initClockMotion(){
-  const dial=$('dial'),hero=dial.closest('.hero'),replay=$('clock-replay-hint'),auto=$('clock-auto-toggle');
-  hero.addEventListener('click',()=>replayClock(true));
-  replay.addEventListener('click',e=>{e.stopPropagation();replayClock(true)});
-  auto?.addEventListener('click',e=>{
-    e.stopPropagation();clockAutoOverride=!clockAutoOverride;
-    try{localStorage.setItem(CLOCK_AUTO_KEY,clockAutoOverride?'yes':'no')}catch{}
-    updateClockControls();
-    if(clockAutoOverride)replayClock(true);
-    else{cancelClockSweep();paintClock(clockTarget);clockPlayed=true}
-  });
-  dial.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&clockTarget!=null){e.preventDefault();replayClock(true)}});
+  const dial=$('dial'),hero=dial.closest('.hero'),replay=$('clock-replay-hint');
+  hero.addEventListener('click',()=>replayClock());
+  replay.addEventListener('click',e=>{e.stopPropagation();replayClock()});
+  dial.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&clockTarget!=null){e.preventDefault();replayClock()}});
   if('IntersectionObserver' in window){const observer=new IntersectionObserver(()=>maybePlayClock(),{threshold:[0,.25,.5]});observer.observe(hero)}
   window.addEventListener('scroll',maybePlayClock,{passive:true});
   window.addEventListener('resize',maybePlayClock,{passive:true});
   window.addEventListener('pageshow',maybePlayClock);
-  const settle=()=>{
-    updateClockControls();
-    if(!clockAutoAllowed()){cancelClockSweep();paintClock(clockTarget);clockPlayed=true}
-    else{clockPlayed=false;maybePlayClock()}
-  };
-  if(clockMotion.addEventListener)clockMotion.addEventListener('change',settle);else clockMotion.addListener?.(settle);
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){if(clockFrame!=null)clockPlayed=false;cancelClockSweep();paintClock(clockTarget)}
     else maybePlayClock();
