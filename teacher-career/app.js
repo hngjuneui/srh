@@ -216,9 +216,8 @@ let clockTarget=null,clockFrame=null,clockActive=false,clockPlayed=false,clockIn
 const clockRAF=cb=>typeof window.requestAnimationFrame==='function'?window.requestAnimationFrame(cb):window.setTimeout(()=>cb(Date.now()),16);
 const clockCAF=id=>typeof window.cancelAnimationFrame==='function'?window.cancelAnimationFrame(id):window.clearTimeout(id);
 function updateClockControls(){
-  $('clock-replay-hint').hidden=clockTarget==null;
-  // Hide the former toggle if the browser still has an old cached HTML document.
-  const oldToggle=$('clock-auto-toggle');if(oldToggle)oldToggle.hidden=true;
+  // Hide obsolete controls in older cached HTML; clicking the card still replays.
+  for(const id of ['clock-replay-hint','clock-auto-toggle']){const old=$(id);if(old)old.hidden=true}
 }
 function clockMinutes(progress){return Math.min(1440,Math.floor(clamp(progress,0,1)*1440))}
 function clockText(minutes){return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')}
@@ -412,9 +411,8 @@ function syncClockPage(name){
   else{paintClock(clockTarget);maybePlayClock()}
 }
 function initClockMotion(){
-  const dial=$('dial'),hero=dial.closest('.hero'),replay=$('clock-replay-hint');
+  const dial=$('dial'),hero=dial.closest('.hero');
   hero.addEventListener('click',()=>replayClock());
-  replay.addEventListener('click',e=>{e.stopPropagation();replayClock()});
   dial.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&clockTarget!=null){e.preventDefault();replayClock()}});
   if('IntersectionObserver' in window){const observer=new IntersectionObserver(()=>maybePlayClock(),{threshold:[0,.25,.5]});observer.observe(hero)}
   window.addEventListener('scroll',maybePlayClock,{passive:true});
